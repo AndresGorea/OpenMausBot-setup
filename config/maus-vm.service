@@ -1,0 +1,11 @@
+[Unit]
+Description=OpenMausBot VM (apply network guard before start)
+After=network-online.target libvirtd.service virtqemud.service virtnetworkd.service nftables.service
+Wants=network-online.target
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/maus-vm-start
+ExecStop=-/usr/bin/virsh -c qemu:///system shutdown maus
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,10 @@
+<network>
+  <name>maus-isolated</name>
+  <forward mode='nat'/>
+  <bridge name='virbr-maus' stp='on' delay='0'/>
+  <ip address='192.168.247.1' netmask='255.255.255.0'>
+    <dhcp><range start='192.168.247.100' end='192.168.247.199'/>
+      <host mac='52:54:00:ab:47:10' name='maus' ip='192.168.247.10'/>
+    </dhcp>
+  </ip>
+</network>

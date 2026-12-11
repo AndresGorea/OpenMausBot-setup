@@ -1,0 +1,6 @@
+#!/bin/bash
+set -euo pipefail
+V=(/usr/bin/virsh -c qemu:///system)
+/usr/sbin/nft -f /etc/maus-homeserver/maus-guard.nft
+if ! "${V[@]}" net-list --name | grep -Fxq maus-isolated; then "${V[@]}" net-start maus-isolated; fi
+if ! "${V[@]}" list --name | grep -Fxq maus; then "${V[@]}" start maus; fi
