@@ -1,0 +1,7 @@
+[Unit]
+Description=Maus Home Server firewall watchdog (fail-closed)
+After=maus-vm.service nftables.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/maus-guard-watchdog

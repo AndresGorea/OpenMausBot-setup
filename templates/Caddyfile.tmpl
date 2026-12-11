@@ -1,0 +1,32 @@
+{
+    admin off
+    auto_https disable_redirects
+    skip_install_trust
+}
+
+# Acceso principal cifrado TLS (para túnel SSH o acceso loopback autenticado).
+https://localhost:{{CLIENT_HTTPS_PORT}} {
+    bind 127.0.0.1
+    tls internal {
+        protocols tls1.2 tls1.3
+    }
+    encode zstd gzip
+    header {
+        -Server
+        X-Content-Type-Options nosniff
+        Referrer-Policy no-referrer
+        Strict-Transport-Security "max-age=31536000"
+    }
+    handle /hooks/* {
+{{WEBHOOK_DIRECTIVE}}
+    }
+    handle {
+        # Forzar X-Forwarded-Proto y X-Forwarded-For para que OpenMausBot exija emparejamiento.
+        reverse_proxy 127.0.0.1:8799 {
+            header_up X-Forwarded-Proto https
+            header_up -Accept-Encoding
+            flush_interval -1
+        }
+    }
+}
+{{TAILSCALE_SITE_BLOCK}}

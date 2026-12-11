@@ -1,0 +1,10 @@
+[Unit]
+Description=Maus Home Server encrypted backup (Restic pull)
+After=network-online.target maus-vm.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/maus-homeserver/backup.sh
+Nice=15
+IOSchedulingClass=idle
+TimeoutStartSec=2h

@@ -1,0 +1,37 @@
+# Tabla dedicada exclusiva de Maus Home Server.
+# Nunca ejecutar nft flush ruleset ni modificar reglas ajenas del anfitrión.
+add table inet maus_guard
+flush table inet maus_guard
+
+table inet maus_guard {
+  chain host_input {
+    type filter hook input priority -10; policy accept;
+    # Bloquear todo IPv6 procedente de la VM hacia el anfitrión.
+    iifname "{{VM_BRIDGE}}" meta nfproto ipv6 counter drop
+    # Permitir respuestas a tráfico establecido por el anfitrión (p. ej. SSH de administración).
+    iifname "{{VM_BRIDGE}}" ct state established,related accept
+    # DHCP y DNS mínimos hacia el gateway virtual dedicado.
+    iifname "{{VM_BRIDGE}}" udp sport 68 udp dport 67 counter accept
+    iifname "{{VM_BRIDGE}}" ip saddr {{VM_IP}} ip daddr {{VM_GATEWAY}} udp dport 53 counter accept
+    iifname "{{VM_BRIDGE}}" ip saddr {{VM_IP}} ip daddr {{VM_GATEWAY}} tcp dport 53 counter accept
+    # Denegar por defecto cualquier otra conexión VM -> anfitrión.
+    iifname "{{VM_BRIDGE}}" counter drop
+  }
+
+  chain transit {
+    type filter hook forward priority -10; policy accept;
+    # Bloquear todo tránsito IPv6 de/hacia la VM.
+    iifname "{{VM_BRIDGE}}" meta nfproto ipv6 counter drop
+    oifname "{{VM_BRIDGE}}" meta nfproto ipv6 counter drop
+    # Impedir suplantación de dirección IP origen desde la VM.
+    iifname "{{VM_BRIDGE}}" ip saddr != {{VM_IP}} counter drop
+    # Impedir acceso a direcciones locales del propio anfitrión (incluidas sus IPs públicas).
+    iifname "{{VM_BRIDGE}}" fib daddr type local counter drop
+    # Impedir salto hacia interfaces VPN, contenedores u otros puentes virtuales.
+    iifname "{{VM_BRIDGE}}" oifname { "tailscale*", "wg*", "tun*", "tap*", "docker*", "br-*", "virbr*", "podman*" } counter drop
+    # Bloquear redes privadas, CGNAT, loopback, link-local, metadatos cloud, documentación y multicast.
+    iifname "{{VM_BRIDGE}}" ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/24, 192.0.2.0/24, 192.168.0.0/16, 198.18.0.0/15, 198.51.100.0/24, 203.0.113.0/24, 224.0.0.0/4, 240.0.0.0/4 } counter drop
+    # Bloquear tráfico entrante no solicitado hacia la VM.
+    oifname "{{VM_BRIDGE}}" ct state != { established, related } counter drop
+  }
+}

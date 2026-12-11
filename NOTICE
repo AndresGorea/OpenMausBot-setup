@@ -1,0 +1,7 @@
+# OpenMausBot Notice
+
+Maus Home Server installs and orchestrates [OpenMausBot](https://github.com/milind-soni/OpenMausBot), which is licensed separately under the **Apache License 2.0**.
+
+- Maus Home Server installer, scripts, templates, and documentation: MIT License (`LICENSE`). Confirm with the repository owner before publishing if another license is preferred.
+- OpenMausBot container image (`ghcr.io/milind-soni/openmausbot`): Apache-2.0 (`https://github.com/milind-soni/OpenMausBot/blob/main/LICENSE`).
+- Desktop container image (`docker.io/trycua/xfce-cua`), Caddy, Podman, QEMU/KVM, libvirt, Debian, Restic, and nftables remain under their respective upstream licenses.

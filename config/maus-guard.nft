@@ -1,22 +1,27 @@
-# Own table only; never flush the server's ruleset.
+# Tabla dedicada exclusiva de Maus Home Server.
+# Nunca ejecutar nft flush ruleset ni modificar reglas ajenas del anfitrión.
 add table inet maus_guard
 flush table inet maus_guard
+
 table inet maus_guard {
   chain host_input {
     type filter hook input priority -10; policy accept;
     iifname "virbr-maus" meta nfproto ipv6 counter drop
     iifname "virbr-maus" ct state established,related accept
-    iifname "virbr-maus" udp sport 68 udp dport 67 accept
-    iifname "virbr-maus" ip saddr 192.168.247.10 ip daddr 192.168.247.1 udp dport 53 accept
-    iifname "virbr-maus" ip saddr 192.168.247.10 ip daddr 192.168.247.1 tcp dport 53 accept
+    iifname "virbr-maus" udp sport 68 udp dport 67 counter accept
+    iifname "virbr-maus" ip saddr 192.168.247.10 ip daddr 192.168.247.1 udp dport 53 counter accept
+    iifname "virbr-maus" ip saddr 192.168.247.10 ip daddr 192.168.247.1 tcp dport 53 counter accept
     iifname "virbr-maus" counter drop
   }
+
   chain transit {
     type filter hook forward priority -10; policy accept;
     iifname "virbr-maus" meta nfproto ipv6 counter drop
     oifname "virbr-maus" meta nfproto ipv6 counter drop
     iifname "virbr-maus" ip saddr != 192.168.247.10 counter drop
-    iifname "virbr-maus" ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/24, 192.168.0.0/16, 198.18.0.0/15, 224.0.0.0/4, 240.0.0.0/4 } counter drop
+    iifname "virbr-maus" fib daddr type local counter drop
+    iifname "virbr-maus" oifname { "tailscale*", "wg*", "tun*", "tap*", "docker*", "br-*", "virbr*", "podman*" } counter drop
+    iifname "virbr-maus" ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/24, 192.0.2.0/24, 192.168.0.0/16, 198.18.0.0/15, 198.51.100.0/24, 203.0.113.0/24, 224.0.0.0/4, 240.0.0.0/4 } counter drop
     oifname "virbr-maus" ct state != { established, related } counter drop
   }
 }
