@@ -1,6 +1,40 @@
-#!/bin/bash
+#!/usr/bin/env bash
+# Arranque fail-closed: aplica reglas nftables antes de iniciar red y VM.
 set -euo pipefail
-V=(/usr/bin/virsh -c qemu:///system)
-/usr/sbin/nft -f /etc/maus-homeserver/maus-guard.nft
-if ! "${V[@]}" net-list --name | grep -Fxq maus-isolated; then "${V[@]}" net-start maus-isolated; fi
-if ! "${V[@]}" list --name | grep -Fxq maus; then "${V[@]}" start maus; fi
+export LC_ALL=C
+
+ETC_DIR=${MAUS_ROOT_PREFIX:-}/etc/maus-homeserver
+CONF_FILE="$ETC_DIR/maus-homeserver.conf"
+NFT_FILE="$ETC_DIR/maus-guard.nft"
+NET_NAME=maus-isolated
+VM_NAME=maus
+VIRSH_BIN=/usr/bin/virsh
+NFT_BIN=/usr/sbin/nft
+if [[ -n ${MAUS_ROOT_PREFIX:-} ]]; then
+  VIRSH_BIN=$(command -v virsh)
+  NFT_BIN=$(command -v nft)
+fi
+
+if [[ -f $CONF_FILE ]]; then
+  while IFS='=' read -r k v; do
+    v="${v%\"}"
+    v="${v#\"}"
+    case "$k" in
+      VM_NET_NAME) NET_NAME=$v ;;
+      VM_NAME) VM_NAME=$v ;;
+    esac
+  done < <(grep -E '^(VM_NET_NAME|VM_NAME)=' "$CONF_FILE" || true)
+fi
+
+[[ -f $NFT_FILE ]] || { echo "Falta $NFT_FILE; abortando arranque por seguridad." >&2; exit 1; }
+"$NFT_BIN" -c -f "$NFT_FILE"
+"$NFT_BIN" -f "$NFT_FILE"
+"$NFT_BIN" list table inet maus_guard >/dev/null
+
+V=("$VIRSH_BIN" -c qemu:///system)
+if ! "${V[@]}" net-list --name | grep -Fxq "$NET_NAME"; then
+  "${V[@]}" net-start "$NET_NAME"
+fi
+if ! "${V[@]}" list --name | grep -Fxq "$VM_NAME"; then
+  "${V[@]}" start "$VM_NAME"
+fi

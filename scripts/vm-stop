@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Apagado ordenado de la máquina virtual (espera hasta shut off, evita destroy salvo --force).
+set -euo pipefail
+export LC_ALL=C
+
+ETC_DIR=${MAUS_ROOT_PREFIX:-}/etc/maus-homeserver
+CONF_FILE="$ETC_DIR/maus-homeserver.conf"
+VM_NAME=maus
+FORCE=0
+TIMEOUT_S=90
+VIRSH_BIN=/usr/bin/virsh
+if [[ -n ${MAUS_ROOT_PREFIX:-} ]]; then
+  VIRSH_BIN=$(command -v virsh)
+fi
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --force) FORCE=1; shift ;;
+    --timeout) TIMEOUT_S=${2:?}; shift 2 ;;
+    *) echo "Uso: maus-vm-stop [--force] [--timeout SEG]" >&2; exit 2 ;;
+  esac
+done
+
+if [[ -f $CONF_FILE ]]; then
+  val=$(sed -n 's/^VM_NAME=//p' "$CONF_FILE" | tail -n 1 || true)
+  [[ -z $val ]] || VM_NAME=$val
+fi
+
+V=("$VIRSH_BIN" -c qemu:///system)
+state=$("${V[@]}" domstate "$VM_NAME" 2>/dev/null || echo "missing")
+if [[ $state == "missing" || $state == "shut off" ]]; then
+  exit 0
+fi
+
+"${V[@]}" shutdown "$VM_NAME" >/dev/null 2>&1 || true
+waited=0
+while (( waited < TIMEOUT_S )); do
+  state=$("${V[@]}" domstate "$VM_NAME" 2>/dev/null || echo "shut off")
+  if [[ $state == "shut off" || $state == "missing" ]]; then
+    exit 0
+  fi
+  sleep 2
+  waited=$((waited + 2))
+done
+
+if [[ $FORCE == 1 ]]; then
+  echo "La VM $VM_NAME no se apagó en ${TIMEOUT_S}s; forzando apagado." >&2
+  "${V[@]}" destroy "$VM_NAME"
+  exit 0
+fi
+
+echo "Advertencia: la VM $VM_NAME sigue en estado '$state' tras ${TIMEOUT_S}s." >&2
+exit 1

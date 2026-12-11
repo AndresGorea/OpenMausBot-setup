@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+# CLI unificado de administración de Maus Home Server.
+set -euo pipefail
+
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+if [[ ! -d "$SCRIPT_DIR/lib" && -d /usr/local/libexec/maus-homeserver/lib ]]; then
+  SCRIPT_DIR=/usr/local/libexec/maus-homeserver
+fi
+# shellcheck source=ssh-common.sh
+source "$SCRIPT_DIR/ssh-common.sh"
+
+usage() {
+  cat <<'USAGE'
+Uso: mausctl <subcomando> [argumentos]
+
+Subcomandos disponibles:
+  status                         Estado de VM, red, contenedores, RAM, disco y HTTPS
+  doctor                         Diagnóstico completo con recomendaciones de reparación
+  start                          Aplica firewall y arranca la VM
+  stop [--force]                 Apaga ordenadamente la VM
+  restart                        Reinicia ordenadamente la VM
+  console                        Conecta a la consola serie de la VM (Ctrl+] para salir)
+  guest [comando...]             Abre shell o ejecuta comando administrativo en la VM
+  pair [--phone|--label NOMBRE]  Genera código de emparejamiento OpenMausBot
+  unlock                         Desbloquea disco LUKS2 (perfil strict) y arranca servicios
+  cert-export [archivo.crt]      Exporta únicamente el certificado público CA de Caddy
+  connect usuario@servidor       Abre túnel SSH desde cliente remoto hacia HTTPS
+  update [now|check|rollback|logs|pause|enable]
+                                 Gestiona actualizaciones de OpenMausBot
+  backup [--init|--now|--verify|--list]
+                                 Gestiona backups cifrados Restic
+  restore [--snapshot ID] [--yes]
+                                 Restaura datos desde Restic
+  desktop-tools CONTENEDOR [PERFIL]
+                                 Instala perfil de utilidades en escritorio cua
+  tailscale [apply|status|off]   Gestiona Tailscale Serve en el anfitrión
+  diag-export [salida.tar.gz]    Exporta informe diagnóstico sanitizado sin secretos
+  uninstall [opciones]           Ejecuta el desinstalador seguro
+USAGE
+}
+
+cmd=${1:-help}
+shift || true
+
+case "$cmd" in
+  status) exec bash "$SCRIPT_DIR/status.sh" "$@" ;;
+  doctor) exec bash "$SCRIPT_DIR/doctor.sh" "$@" ;;
+  start) exec maus_as_root systemctl start maus-vm.service ;;
+  stop)
+    if [[ ${1:-} == --force ]]; then
+      exec maus_as_root /usr/local/sbin/maus-vm-stop --force
+    fi
+    exec maus_as_root systemctl stop maus-vm.service
+    ;;
+  restart) exec maus_as_root systemctl restart maus-vm.service ;;
+  console) exec maus_as_root virsh -c qemu:///system console "$VM_NAME" ;;
+  guest) exec bash "$SCRIPT_DIR/guest.sh" "$@" ;;
+  pair)
+    quoted_args=""
+    for arg in "$@"; do
+      [[ $arg =~ ^[a-zA-Z0-9._:/=\ -]+$ ]] || maus_die "Argumento inválido en pair: $arg"
+      quoted_args+=$(printf '%q ' "$arg")
+    done
+    exec "${SSH[@]}" -t "$GUEST" "sudo runuser -u omb -- env XDG_RUNTIME_DIR=/run/user/\$(id -u omb) podman exec -it openmausbot openmausbot pair ${quoted_args}"
+    ;;
+  unlock)
+    if [[ -t 0 ]]; then
+      read -r -s -p "Frase de paso LUKS2 para disco de datos: " pass
+      printf '\n' >&2
+      printf '%s' "$pass" | "${SSH[@]}" "$GUEST" 'sudo env MAUS_PASSPHRASE_STDIN=1 /usr/local/libexec/maus-homeserver/unlock-data.sh'
+      unset pass
+    else
+      exec "${SSH[@]}" "$GUEST" 'sudo env MAUS_PASSPHRASE_STDIN=1 /usr/local/libexec/maus-homeserver/unlock-data.sh'
+    fi
+    ;;
+  cert-export)
+    if [[ $# -ge 1 ]]; then
+      bash "$SCRIPT_DIR/cert.sh" > "$1"
+      printf 'Certificado público guardado en %s\n' "$1"
+    else
+      exec bash "$SCRIPT_DIR/cert.sh"
+    fi
+    ;;
+  connect) exec bash "$SCRIPT_DIR/connect.sh" "$@" ;;
+  update) exec bash "$SCRIPT_DIR/update.sh" "$@" ;;
+  backup) exec bash "$SCRIPT_DIR/backup.sh" "$@" ;;
+  restore) exec bash "$SCRIPT_DIR/restore.sh" "$@" ;;
+  desktop-tools) exec bash "$SCRIPT_DIR/install-desktop-tools.sh" "$@" ;;
+  tailscale)
+    action=${1:-status}
+    exec bash "$SCRIPT_DIR/tailscale-setup.sh" "--${action#--}"
+    ;;
+  diag-export) exec bash "$SCRIPT_DIR/diag-export.sh" "$@" ;;
+  uninstall)
+    uninst="$SCRIPT_DIR/uninstall.sh"
+    [[ -f $uninst ]] || uninst="$(cd -- "$SCRIPT_DIR/.." && pwd)/uninstall.sh"
+    exec bash "$uninst" "$@"
+    ;;
+  help|-h|--help) usage ;;
+  *) usage >&2; exit 2 ;;
+esac

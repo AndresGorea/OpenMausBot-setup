@@ -1,8 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
-source "$(dirname "$0")/ssh-common.sh"
-if [[ $# != 1 || ! $1 =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]]; then
-  echo 'Uso: ./scripts/install-desktop-tools.sh NOMBRE_CONTENEDOR_ESCRITORIO (obtener en ./scripts/status.sh)'; exit 2
-fi
-# Explicit target; desktop-tools.sh also checks user and workspace inside container.
-exec "${SSH[@]}" "$GUEST" "sudo runuser -u omb -- env XDG_RUNTIME_DIR=\$(id -u omb | sed 's|^|/run/user/|') podman exec -i --user cua '$1' bash -s" < "$ROOT/scripts/desktop-tools.sh"
+
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=ssh-common.sh
+source "$SCRIPT_DIR/ssh-common.sh"
+
+CONTAINER=${1:?Uso: $0 NOMBRE_CONTENEDOR_ESCRITORIO [basic|office|dev|multimedia|recommended]}
+PROFILE=${2:-$DESKTOP_PROFILE}
+
+[[ $CONTAINER =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]] || maus_die "Nombre de contenedor inválido: $CONTAINER"
+case "$PROFILE" in
+  basic|office|dev|multimedia|recommended) ;;
+  *) maus_die "Perfil de herramientas inválido: $PROFILE" ;;
+esac
+
+exec "${SSH[@]}" "$GUEST" "sudo runuser -u omb -- env XDG_RUNTIME_DIR=/run/user/\$(id -u omb) podman exec -i --user cua '$CONTAINER' bash -s -- '$PROFILE'" < "$SCRIPT_DIR/desktop-tools.sh"

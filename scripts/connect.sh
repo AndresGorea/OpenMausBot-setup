@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
-# Run from your client computer, NOT the Debian server.
-# Usage: ./scripts/connect.sh andres@192.168.1.50 [remote-repo-path]
+# Ejecutar desde tu ordenador cliente (NO dentro del servidor físico).
+# Uso: ./scripts/connect.sh usuario@servidor.example [ruta-remota]
 host=${1:?Indica usuario@servidor}
 repo=${2:-maus-homeserver}
-[[ $repo =~ ^[a-zA-Z0-9._/-]+$ && $repo != -* ]] || exit 2
-exec ssh -o ExitOnForwardFailure=yes -L 127.0.0.1:8443:127.0.0.1:18799 "$host" "bash ~/$repo/scripts/tunnel.sh"
+local_port=${3:-8443}
+remote_port=${4:-18799}
+[[ $repo =~ ^[a-zA-Z0-9._/-]+$ && $repo != -* ]] || { echo 'Ruta remota inválida.' >&2; exit 2; }
+[[ $local_port =~ ^[0-9]+$ && $remote_port =~ ^[0-9]+$ ]] || { echo 'Puerto inválido.' >&2; exit 2; }
+
+exec ssh -o ExitOnForwardFailure=yes -L "127.0.0.1:${local_port}:127.0.0.1:${remote_port}" "$host" "bash ~/$repo/scripts/tunnel.sh"

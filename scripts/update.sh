@@ -1,10 +1,30 @@
 #!/usr/bin/env bash
 set -euo pipefail
-source "$(dirname "$0")/ssh-common.sh"
-case ${1:-now} in
-  now) exec "${SSH[@]}" "$GUEST" 'sudo systemctl start maus-update.service';;
-  logs) exec "${SSH[@]}" "$GUEST" 'sudo journalctl -u maus-update.service -n 100 --no-pager';;
-  pause) exec "${SSH[@]}" "$GUEST" 'sudo systemctl disable --now maus-update.timer';;
-  enable) exec "${SSH[@]}" "$GUEST" 'sudo systemctl enable --now maus-update.timer';;
-  *) echo 'Uso: scripts/update.sh [now|logs|pause|enable]'; exit 2;;
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=ssh-common.sh
+source "$SCRIPT_DIR/ssh-common.sh"
+
+case "${1:-now}" in
+  now)
+    exec "${SSH[@]}" "$GUEST" 'sudo systemctl start maus-update.service'
+    ;;
+  check)
+    exec "${SSH[@]}" "$GUEST" 'sudo runuser -u omb -- /usr/local/libexec/maus-homeserver/guest-update.sh --check'
+    ;;
+  rollback)
+    exec "${SSH[@]}" "$GUEST" 'sudo runuser -u omb -- /usr/local/libexec/maus-homeserver/guest-update.sh --rollback'
+    ;;
+  logs)
+    exec "${SSH[@]}" "$GUEST" 'sudo journalctl -u maus-update.service -n 100 --no-pager'
+    ;;
+  pause)
+    exec "${SSH[@]}" "$GUEST" 'sudo systemctl disable --now maus-update.timer'
+    ;;
+  enable)
+    exec "${SSH[@]}" "$GUEST" 'sudo systemctl enable --now maus-update.timer'
+    ;;
+  *)
+    echo 'Uso: scripts/update.sh [now|check|rollback|logs|pause|enable]' >&2
+    exit 2
+    ;;
 esac
