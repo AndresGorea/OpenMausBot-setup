@@ -5,7 +5,7 @@ set -euo pipefail
 [[ $ID == debian && $VERSION_ID == 13 && $(uname -m) == x86_64 ]]
 ALLOW=${1:-0}
 apt-get update
-apt-get install -y --no-install-recommends podman podman-compose uidmap slirp4netns passt fuse-overlayfs dbus-user-session libpam-systemd git curl ca-certificates python3 openssh-server qemu-guest-agent
+apt-get install -y --no-install-recommends podman podman-compose uidmap slirp4netns passt fuse-overlayfs dbus-user-session libpam-systemd git curl ca-certificates python3 openssh-server qemu-guest-agent caddy unattended-upgrades
 if [[ ! -e /swap-maus ]]; then
   (umask 077; dd if=/dev/zero of=/swap-maus bs=1M count=2048 status=none)
   chmod 600 /swap-maus; mkswap /swap-maus
@@ -31,12 +31,19 @@ fi
 set -euo pipefail
 umask 077
 cd "$HOME"
-if [[ ! -d OpenMausBot/.git ]]; then git clone https://github.com/milind-soni/OpenMausBot.git; fi
+if [[ ! -d OpenMausBot/.git ]]; then git clone --branch v0.1.201 --single-branch https://github.com/milind-soni/OpenMausBot.git; fi
 cd OpenMausBot
 git rev-parse HEAD | tee "$HOME/omb-commit.txt"
-# No automatic upgrades. Existing checkout remains at its installed revision.
+# Existing checkout remains at its installed revision; updater is installed separately.
 cd deploy/podman
 sh setup.sh
+python3 - <<'ENV_PY'
+import pathlib
+p=pathlib.Path('.env')
+lines=p.read_text().splitlines()
+values={'OMB_PUBLIC_URL':'https://localhost:8443','OMB_HTTPS_HOST':'localhost'}
+p.write_text('\n'.join([x for x in lines if x.split('=',1)[0] not in values]+[f'{k}={v}' for k,v in values.items()])+'\n')
+ENV_PY
 mkdir -p "$HOME/openmausbot/data/.openmausbot"
 python3 - <<'PY'
 import json,pathlib

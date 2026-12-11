@@ -13,3 +13,10 @@ for i in {1..60}; do
 done
 "${SSH[@]}" "$GUEST" 'sudo cloud-init status --wait'
 "${SSH[@]}" "$GUEST" 'sudo bash -s -- '"$ALLOW" < "$ROOT/scripts/guest-bootstrap.sh"
+
+# Install root-owned maintenance files via the existing SSH admin channel.
+"${SSH[@]}" "$GUEST" 'sudo install -d -m 0755 /usr/local/libexec/maus-homeserver'
+for file in guest-maintenance.sh guest-update.sh release-select.py; do
+  "${SSH[@]}" "$GUEST" "sudo install -m 0755 /dev/stdin /usr/local/libexec/maus-homeserver/$file" < "$ROOT/scripts/$file"
+done
+"${SSH[@]}" "$GUEST" 'sudo /usr/local/libexec/maus-homeserver/guest-maintenance.sh'
