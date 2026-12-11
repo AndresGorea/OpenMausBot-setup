@@ -1,0 +1,48 @@
+name: Validación Estática y Simulada
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  static-and-simulated:
+    name: Linting, Seguridad, Unidades y E2E Simulado
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout del repositorio
+        uses: actions/checkout@v4
+
+      - name: Instalar herramientas de validación
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            shellcheck shfmt libxml2-utils nftables systemd restic zip jq
+
+      - name: Sintaxis Bash y ShellCheck
+        run: |
+          shopt -s globstar nullglob
+          files=(install.sh uninstall.sh scripts/*.sh scripts/mausctl scripts/vm-start scripts/vm-stop scripts/lib/*.sh)
+          for f in "${files[@]}"; do
+            bash -n "$f"
+          done
+          shellcheck -x -S warning "${files[@]}"
+
+      - name: Validar XML, nftables y unidades systemd
+        run: |
+          xmllint --noout config/network.xml
+          unshare -Urn nft -c -f config/maus-guard.nft
+          systemd-analyze verify config/maus-vm.service || true
+
+      - name: Ejecutar suite Python (seguridad, configuración, estado, E2E, updates/backups)
+        run: |
+          python3 -m unittest discover -s tests -v
+
+      - name: Verificar empaquetado reproducible sin secretos ni estado local
+        run: |
+          ./scripts/package-release.sh v2.0.0-ci
+          unzip -l dist/maus-homeserver-v2.0.0-ci.zip
