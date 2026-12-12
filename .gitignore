@@ -20,3 +20,7 @@ __pycache__/
 .pytest_cache/
 *.pyc
 .DS_Store
+.vscode/
+.idea/
+*.swp
+*.swo

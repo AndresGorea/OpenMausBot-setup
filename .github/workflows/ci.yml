@@ -38,8 +38,9 @@ jobs:
           sudo nft -c -f config/maus-guard.nft
           systemd-analyze verify config/maus-vm.service || true
 
-      - name: Ejecutar suite Python (seguridad, configuración, estado, E2E, updates/backups)
+      - name: Ejecutar suite Python (sintaxis, seguridad, configuración, estado, E2E, updates/backups)
         run: |
+          python3 -m py_compile scripts/lib/*.py scripts/release-select.py tests/*.py
           python3 -m unittest discover -s tests -v
 
       - name: Verificar empaquetado reproducible sin secretos ni estado local

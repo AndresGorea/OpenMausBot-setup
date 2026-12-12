@@ -1,0 +1,37 @@
+name: Reporte de error (Bug)
+description: Informar de un fallo durante instalación, operación, backups o actualizaciones.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Importante por privacidad**: antes de pegar registros o salidas, ejecuta `mausctl diag-export` y revisa que no queden IPs reales, nombres de usuario o dominios tailnet privados.
+  - type: textarea
+    id: description
+    attributes:
+      label: Descripción del problema
+      description: Qué esperabas que ocurriera y qué ocurrió realmente.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Pasos para reproducir
+      placeholder: |
+        1. ./install.sh --apply ...
+        2. mausctl ...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Salida / logs sanitizados
+      render: shell
+  - type: textarea
+    id: environment
+    attributes:
+      label: Entorno
+      description: Versión del repo, modo de acceso (ssh/tailscale), perfil LUKS (standard/strict) y RAM del servidor.
+    validations:
+      required: true

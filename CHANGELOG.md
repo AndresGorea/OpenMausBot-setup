@@ -1,6 +1,24 @@
 # Changelog
 
-Todos los cambios relevantes de este proyecto se documentan aquí.
+Todos los cambios relevantes de este proyecto se documentan aquí siguiendo [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y [Semantic Versioning](https://semver.org/lang/es/).
+
+## [Unreleased]
+
+## [2.0.1] - 2026-12-12
+
+### Corregido
+- **Descarga de imagen Debian 13**: normalizado el nombre versionado oficial `debian-13-genericcloud-amd64-<build>.qcow2` en configuración por defecto y `install.sh` (`b2c0275`).
+- **Permisos no-root y ejecución `runuser`**: ejecutada la actualización de `/etc/maus-homeserver/manifest.json` vía `maus_as_root`, ajustada la propiedad de `ssh/`/`cache/`/`log/` en `maus_ensure_host_dirs` y fijado `cd /` + `env -C /home/omb` en todos los comandos `runuser -u omb` (`6c5cc06`, `dc6f71f`).
+- **Idempotencia de preflight y swap**: reconocido el consumo ya reservado de la propia VM `maus` en ejecución en `preflight.sh` (`0feb933`) y comprobación de `swapon` mediante ruta real `readlink -f /dev/mapper/swap-maus` (`a2afa0c`).
+- **Arranque de unidad Podman Quadlet**: sustituido `systemctl --user enable --now` por `systemctl --user restart` sobre la unidad generada `openmausbot.service` (`fb0a818`).
+- **Listener Caddy para Tailscale Serve**: actualizado `:8080` + `bind 127.0.0.1` en `scripts/lib/render.py` para aceptar el encabezado `Host` de Tailscale Serve y validar `@allowed_host` (`a1fa1be`).
+- **Backups Restic con espacios en exclusiones**: entrecomillado POSIX individual de patrones `--exclude` por SSH hacia `tar` para evitar roturas con `Code Cache` (`cec6273`).
+- **Hardening menor de utilidades**: `scripts/connect.sh` prefiere ahora `/usr/local/libexec/maus-homeserver/tunnel.sh` si existe y `scripts/diag-export.sh` redacta también nombres `*.ts.net`; eliminados imports Python sin uso, `docs/acceptance.md`/`docs/recovery.md` obsoletos y sincronizado `config/maus-guard.nft` con su plantilla.
+
+### Añadido / Mejorado
+- **Arquitectura técnica y ADRs**: añadidos `ARCHITECTURE.md` con 7 diagramas Mermaid (general, componentes, máquina de estados, secuencia, flujo de datos, despliegue y ER) y 7 registros en `docs/adr/`.
+- **Documentación integral**: añadidos `docs/configuracion.md` (46 parámetros, variables de entorno, puertos, rutas y logs), `BACKLOG.md`, `ROADMAP.md`, `CONTRIBUTING.md`, `.editorconfig` y plantillas GitHub (`PULL_REQUEST_TEMPLATE.md` + `ISSUE_TEMPLATE/`).
+- **Calidad y pruebas**: añadidos docstrings y comentarios de intención, comprobación `py_compile` en CI y nuevas pruebas de validación de enlaces Markdown y sincronización plantilla↔config.
 
 ## [2.0.0] - 2026-12-11
 
