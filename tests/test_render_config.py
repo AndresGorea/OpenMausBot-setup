@@ -33,7 +33,7 @@ class RenderAndConfigTests(unittest.TestCase):
             txt = out_ssh.read_text(encoding="utf-8")
             self.assertIn("https://localhost:8443", txt)
             self.assertIn("respond 404", txt)
-            self.assertNotIn("127.0.0.1:8080", txt)
+            self.assertNotIn(":8080 {", txt)
             self.assertIn("header_up X-Forwarded-Proto https", txt)
 
             out_ts = pathlib.Path(tmp) / "Caddyfile.ts"
@@ -58,7 +58,7 @@ class RenderAndConfigTests(unittest.TestCase):
                 check=True,
             )
             txt_ts = out_ts.read_text(encoding="utf-8")
-            self.assertIn("http://127.0.0.1:8080", txt_ts)
+            self.assertIn(":8080 {", txt_ts)
             self.assertIn("@allowed_host host node.example.ts.net", txt_ts)
             self.assertIn("reverse_proxy 127.0.0.1:8800", txt_ts)
 

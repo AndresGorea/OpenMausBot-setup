@@ -44,7 +44,7 @@ def build_caddyfile(
             raise ValueError("TAILSCALE_FQDN requerido para modo tailscale")
         tailscale_block = f"""
 # Listener loopback exclusivo para Tailscale Serve (exige Host exacto y emparejamiento).
-http://127.0.0.1:8080 {{
+:8080 {{
     bind 127.0.0.1
     @allowed_host host {tailscale_fqdn}
     handle @allowed_host {{
