@@ -1,78 +1,80 @@
-# Backlog Técnico y de Producto — Maus Home Server
+> **Language / Idioma:** **English** | [Español](docs/es/BACKLOG.md)
 
-Inventario vivo de capacidades verificadas, funcionalidades parciales, deuda técnica y tareas planificadas de evolución. Se distingue expresamente lo **implementado y verificado** de las **propuestas futuras**.
+# Technical & Product Backlog — Maus Home Server
 
----
-
-## 1. Inventario de capacidades actuales
-
-### 1.1 Implementadas y verificadas (servidor físico Debian 13 + suite KVM/E2E)
-
-- Instalador idempotente y reanudable en 15 fases (`install.sh` + `resume.sh` + `state.py` + `manifest.json`).
-- Preflight de solo lectura con detección de colisiones IPv4 y reutilización de red/VM propia (`preflight.sh`).
-- Arranque headless Debian 13 con UEFI (OVMF) + Q35 + `cloud-init` NoCloud (`network-config` v2 por MAC) + consola serie registrada.
-- Separación física de discos (`system.qcow2` 30 GiB + `data.qcow2` 50 GiB `virtio-MAUS_DATA`), LUKS2 (`standard` con keyfile y `strict` con `mausctl unlock`) y swap cifrada efímera.
-- Aislamiento por tabla `nftables` dedicada `inet maus_guard` sin `flush ruleset` + `maus-guard-watchdog.timer` fail-closed.
-- Ejecución de OpenMausBot en Podman rootless Quadlet bajo usuario `omb` sin `sudo`, fijada por `@sha256:...`, con `OMB_OFF_THE_GRID=1` y límites cgroup (`MemoryMax=3072M`, `TasksMax=1024`, `ShmSize=512m`).
-- Proxy Caddy único en loopback dentro de la VM (`https://localhost:8443` y `:8080` validando `Host` Tailscale).
-- Modo de acceso Tailscale Serve (`mausctl tailscale apply|status|off` + `maus-tunnel.service`), validado en vivo con `HTTP/2 200` en `/api/health` y emparejamiento `mausctl pair`.
-- Backups Restic cifrados pull-only (`mausctl backup`, retención diaria/semanal/mensual y verificación `check --read-data-subset=5%`), verificado en servidor real con snapshot cifrado.
-- CLI unificado `mausctl`, exportación diagnóstica sanitizada (`diag-export.sh`) y desinstalador por manifiesto (`--plan`, `--keep-data`, `--purge-data`, `--remove-packages`).
-- Suite automatizada (22 pruebas Python + 4 pruebas KVM reales en `tests/test_kvm_boot.sh`) + CI GitHub Actions + empaquetado reproducible (`package-release.sh`).
-
-### 1.2 Implementadas y verificadas en pruebas simuladas (pendientes de prueba en hardware real)
-
-- Ciclo completo de actualización semanal `maus-update.timer` (`guest-update.sh` + `release-select.py`) frente a una nueva versión real en GHCR y rollback en caliente.
-- Restauración completa `mausctl restore` contra el servidor real en producción tras pérdida simulada de datos.
-- Aprovisionamiento y medición sostenida bajo carga de escritorio privado `trycua/xfce-cua` + `mausctl desktop-tools`.
-- Modo de acceso por defecto **túnel SSH + CA Caddy (`scripts/connect.sh` + `mausctl cert-export`)** desde un cliente externo real.
-- Pruebas negativas de firewall `nftables` en vivo desde dentro de la VM hacia LAN física real e IP Tailscale del anfitrión.
-- Perfil de cifrado `strict` tras reinicio completo del servidor físico y desbloqueo interactivo con `mausctl unlock`.
-
-### 1.3 Parciales o experimentales
-
-- **Modo sandbox interno `OMB_BOT_BOX=1`**: soportado condicionalmente por OpenMausBot upstream bajo Podman, pero desactivado por defecto (`bot box: off (podman)`), requiriendo pruebas de compatibilidad si se habilita manualmente.
-- **Receptor de webhooks (`ENABLE_WEBHOOKS=1`)**: la ruta `/hooks/*` en Caddy está implementada, pero desactivada (`404`) por defecto hasta requerir integraciones externas explícitas.
+Living inventory of verified capabilities, partial features, technical debt, and prioritized future work. **Verified functionality** is strictly separated from **future proposals**.
 
 ---
 
-## 2. Limitaciones, bugs conocidos y deuda técnica
+## 1. Current Capability Inventory
 
-| Tipo | Descripción observada en el código real | Impacto | Referencia |
+### 1.1 Implemented and Verified (Physical Debian 13 Server + Automated KVM/E2E Suite)
+
+- Idempotent, resumable 15-phase installer (`install.sh` + `resume.sh` + `state.py` + `manifest.json`).
+- Read-only host preflight with IPv4 conflict detection and safe own-VM/network reuse (`preflight.sh`).
+- Reliable headless Debian 13 VM boot with UEFI (OVMF) + Q35 + NoCloud `cloud-init` (`network-config` v2 by MAC) + serial console logging.
+- Separated `system.qcow2` (30 GiB) and `data.qcow2` (50 GiB `virtio-MAUS_DATA`), LUKS2 encryption (`standard` keyfile and `strict` manual `mausctl unlock`), plus ephemeral encrypted swap.
+- Dedicated `nftables` table `inet maus_guard` (never calling `flush ruleset`) paired with `maus-guard-watchdog.timer` fail-closed protection.
+- Rootless Podman Quadlet (`omb` user with no `sudo`) running `ghcr.io/milind-soni/openmausbot@sha256:...` with `OMB_OFF_THE_GRID=1` and cgroup caps (`MemoryMax=3072M`, `TasksMax=1024`, `ShmSize=512m`).
+- Single loopback Caddy proxy inside the VM (`https://localhost:8443` and `:8080` enforcing Tailscale `Host`).
+- Tailscale Serve integration (`mausctl tailscale apply|status|off` + `maus-tunnel.service`), live-verified returning `HTTP/2 200` on `/api/health` and working pairing via `mausctl pair`.
+- Encrypted pull-only Restic backups (`mausctl backup`, daily/weekly/monthly retention, 5% data check), live-verified on physical server.
+- Unified `mausctl` CLI, sanitized `diag-export.sh`, and manifest-driven uninstaller (`--plan`, `--keep-data`, `--purge-data`, `--remove-packages`).
+- Automated test suite (22 Python tests + 4 real KVM/UEFI boot tests in `tests/test_kvm_boot.sh`), GitHub Actions CI, and reproducible packaging (`package-release.sh`).
+
+### 1.2 Implemented & Tested in Mocks (Pending Physical Hardware Verification)
+
+- Live weekly auto-update cycle (`maus-update.timer` / `guest-update.sh` / `release-select.py`) against a newly published GHCR release and live rollback.
+- Full `mausctl restore` drill on production server.
+- Sustained load & memory profiling with active `trycua/xfce-cua` private desktop + `mausctl desktop-tools` on 8 GiB host.
+- Default **SSH tunnel + Caddy internal CA (`scripts/connect.sh` + `mausctl cert-export`)** end-to-end test from an external client PC.
+- Live negative `inet maus_guard` firewall probes from inside the VM toward real host LAN and Tailscale IPs.
+- Full host reboot test using `strict` LUKS2 profile with interactive `mausctl unlock`.
+
+### 1.3 Partial or Experimental
+
+- **Internal `OMB_BOT_BOX=1` sandboxing**: conditionally supported upstream under Podman, disabled by default (`bot box: off (podman)`), pending compatibility verification if manually enabled.
+- **Webhook receiver (`ENABLE_WEBHOOKS=1`)**: `/hooks/*` routing exists in Caddy, disabled (`404`) by default unless explicitly opted in.
+
+---
+
+## 2. Known Limitations, Bugs, and Technical Debt
+
+| Type | Observed Behavior in Current Codebase | Impact | Reference |
 |---|---|---|---|
-| **Limitación técnica** | `guest-bootstrap.sh`, `guest-maintenance.sh` y `unlock-data.sh` validan literalmente `$(hostname -s) == maus`, impidiendo cambiar `VM_NAME` de forma transparente sin editar los scripts invitados. | Medio (impide múltiples perfiles con distinto `VM_NAME`). | `MHS-001` |
-| **Limitación de aislamiento** | `inet maus_guard` bloquea LAN/host/VPN/privadas e IPv6, pero permite salida a Internet público (necesaria para IA/web); no previene exfiltración por HTTPS público ni protege frente a compromiso de `root` en anfitrión. | Documentado por diseño. | [modelo-amenazas](docs/modelo-amenazas.md) |
-| **Riesgo operativo** | Con `BACKUP_REPO` por defecto en el mismo NVMe del anfitrión, un fallo físico del disco o ransomware sobre el anfitrión afectaría tanto a la VM como a los backups si no se replica externamente. | Alto si no se configura destino externo. | `MHS-002` |
-| **Fricción UX** | `mausctl doctor` y `mausctl status` invocan `virsh` / `nft` vía `sudo`: si caducó la caché de `sudo` en ejecución no interactiva, reportan falsos `[FAIL]` de VM/firewall aunque sigan activos. | Bajo-Medio (diagnóstico confuso sin TTY). | `MHS-003` |
-| **Deuda técnica Caddy** | `Caddyfile` desactiva `admin off` (port 2019), por lo que `systemctl reload caddy` falla; todos los scripts internos ya usan `restart caddy`, pero falta drop-in o nota en unidad para evitar fallos si se llama manualmente a `reload`. | Bajo. | `MHS-004` |
-| **Historial Git heredado** | Los primeros 3 commits del prototipo previo (`f792582`..`fd59100`) permanecen intactos en el historial por regla de no reescritura; requieren `--orphan` o `git filter-repo` si el repo pasa a ser público. | Alto antes de abrir repo público. | [seguridad](docs/seguridad.md) |
-| **Cobertura ShellCheck local** | En entornos sin `shellcheck` instalado localmente el test se omite (`skipped`) y solo corre obligatorio en GitHub Actions CI. | Bajo. | [pruebas](docs/pruebas.md) |
+| **Technical limitation** | `guest-bootstrap.sh`, `guest-maintenance.sh`, and `unlock-data.sh` assert `$(hostname -s) == maus`, preventing custom `VM_NAME` values without editing guest scripts. | Medium (blocks custom VM names). | `MHS-001` |
+| **Network boundary** | `inet maus_guard` blocks LAN/host/VPN/reserved IPv4 and IPv6, but permits public Internet egress (required for AI/web); cannot stop HTTPS exfiltration or host `root` compromise. | By design. | [docs/modelo-amenazas.md](docs/modelo-amenazas.md) |
+| **Operational risk** | Default `BACKUP_REPO` sits on the same physical host drive; NVMe failure or host compromise affects both VM and local backups unless replicated off-host. | High if not copied off-host. | `MHS-002` |
+| **UX friction** | `mausctl doctor` and `mausctl status` call `virsh`/`nft` via `sudo`; expired `sudo` cache in non-interactive shells produces misleading `[FAIL]` lines. | Low-Medium. | `MHS-003` |
+| **Caddy tech debt** | `Caddyfile` disables `admin off`, so `systemctl reload caddy` fails on `:2019`; internal scripts use `restart caddy`, but a manual `reload` still fails. | Low. | `MHS-004` |
+| **Legacy Git history** | Initial v0.1 prototype commits (`f792582`..`fd59100`) remain in history by policy; clean via `--orphan` or `git filter-repo` before making the repo public. | High before public release. | [docs/seguridad.md](docs/seguridad.md) |
+| **Local ShellCheck gap** | Hosts without `shellcheck` installed skip `test_shellcheck_if_installed` locally; enforced strictly in GitHub Actions CI. | Low. | [docs/pruebas.md](docs/pruebas.md) |
 
 ---
 
-## 3. Backlog priorizado
+## 3. Prioritized Backlog
 
-### Prioridad: Crítica / Alta
+### High / Critical Priority
 
-| ID | Categoría | Tarea | Descripción | Estado | Prioridad | Complejidad | Dependencias | Criterios de aceptación |
+| ID | Category | Task | Description | Status | Priority | Complexity | Dependencies | Acceptance Criteria |
 |---|---|---|---|---|---|---|---|---|
-| `MHS-001` | Fiabilidad | Parametrizar comprobación de hostname en scripts del invitado | Sustituir la comprobación fija `$(hostname -s) == maus` en `guest-bootstrap.sh`, `guest-maintenance.sh` y `unlock-data.sh` por `VM_NAME` leído desde `/etc/maus-homeserver/maus-homeserver.conf`. | Pendiente | Alta | Baja | Ninguna | Instalar con `VM_NAME=maus-test` completa `--apply` sin error de hostname; cubierto por test unitario. |
-| `MHS-002` | Seguridad / DR | Soporte nativo de destino Restic remoto (SFTP / rclone / NAS) | Documentar y añadir validación en `config.sh` + `backup.sh` para `BACKUP_REPO` con esquemas `sftp:` / `rest:` y credenciales en `/var/lib/maus-homeserver/` fuera de Git. | Pendiente | Alta | Media | Ninguna | `backup.sh` y `restore.sh` soportan destino externo cifrado sin romper validaciones de ruta ni permisos. |
-| `MHS-005` | Pruebas | Ejecutar checklist completo pendiente en servidor físico real | Validar firewall negativo en vivo, desktop `trycua/xfce-cua` + carga RAM en 8 GiB, `mausctl restore` real y modo túnel SSH externo. | En progreso | Alta | Baja | Acceso al servidor | Todas las pruebas de [docs/pruebas.md](docs/pruebas.md) marcadas con resultado real observado. |
+| `MHS-001` | Reliability | Parameterize guest hostname guard | Replace hardcoded `$(hostname -s) == maus` in `guest-bootstrap.sh`, `guest-maintenance.sh`, and `unlock-data.sh` with `VM_NAME` read from `/etc/maus-homeserver/maus-homeserver.conf`. | Pending | High | Low | None | Installing with `VM_NAME=maus-test` succeeds end-to-end and passes unit tests. |
+| `MHS-002` | Security / DR | Native remote Restic target support (SFTP / rclone / NAS) | Extend `config.sh` + `backup.sh` + `restore.sh` to support `sftp:` / `rest:` repositories and host credentials under `/var/lib/maus-homeserver/`. | Pending | High | Medium | None | Encrypted backups and restores succeed against a remote repo with unit/E2E coverage. |
+| `MHS-005` | Testing | Complete remaining physical server checklist | Execute live firewall negative checks, `trycua/xfce-cua` memory profiling on 8 GiB, `mausctl restore`, and external SSH client tunnel checks. | In progress | High | Low | Physical server | Every item in [docs/pruebas.md](docs/pruebas.md) has observed real-hardware results recorded. |
 
-### Prioridad: Media
+### Medium Priority
 
-| ID | Categoría | Tarea | Descripción | Estado | Prioridad | Complejidad | Dependencias | Criterios de aceptación |
+| ID | Category | Task | Description | Status | Priority | Complexity | Dependencies | Acceptance Criteria |
 |---|---|---|---|---|---|---|---|---|
-| `MHS-003` | UX / Observabilidad | Mensajes claros de permisos en `doctor` y `status` | Detectar cuando `maus_as_root` falla por ausencia de TTY/sudo sin terminal y mostrar advertencia explícita (`Ejecuta con sudo o sesión interactiva`) en lugar de `[FAIL]` engañoso. | Pendiente | Media | Baja | Ninguna | `mausctl doctor` sin caché `sudo` ni TTY reporta `[WARN] permisos sudo requeridos` sin falsos `[FAIL]`. |
-| `MHS-004` | Fiabilidad | Drop-in systemd para `caddy.service` en invitado | Crear drop-in en `guest-maintenance.sh` que ajuste `ExecReload` o documente la incompatibilidad con `admin off` para que recargas no fallen en systemd. | Pendiente | Media | Baja | Ninguna | `systemctl reload caddy` o bien funciona sin error o redirige limpiamente tras `caddy validate`. |
-| `MHS-006` | Seguridad | Modo de actualización con comprobación de firma Cosign (si upstream la publica) | Si `milind-soni/OpenMausBot` incorpora firmas Cosign en GHCR, verificarlas en `guest-bootstrap.sh` y `guest-update.sh` antes de cambiar digest. | Propuesto | Media | Media | Upstream GHCR | Verificación de firma ejecutada antes de `podman pull` cuando esté disponible. |
-| `MHS-007` | Operación | Comando `mausctl backup prune` y rotación de clave `guest_ed25519` | Añadir subcomando para rotar la clave SSH de administración entre anfitrión e invitado sin reinstalar la VM. | Propuesto | Media | Media | Ninguna | `mausctl rotate-ssh` renueva clave, actualiza `authorized_keys` en VM y verifica acceso antes de borrar la antigua. |
+| `MHS-003` | UX / Observability | Clear `sudo` permission warnings in `doctor` and `status` | Detect failed non-interactive `sudo` calls and emit `[WARN] sudo privileges required` instead of false `[FAIL]` messages. | Pending | Medium | Low | None | Running `mausctl doctor` without `sudo` cache or TTY prints `[WARN]` accurately. |
+| `MHS-004` | Reliability | Systemd drop-in for `caddy.service` inside VM | Add drop-in override for `ExecReload` or clean `caddy validate` behavior compatible with `admin off`. | Pending | Medium | Low | None | `systemctl reload caddy` succeeds cleanly or safely restarts after validation. |
+| `MHS-006` | Security | Optional Cosign OCI signature check in updater | Verify upstream Cosign signatures in `guest-bootstrap.sh` and `guest-update.sh` if/when `milind-soni/OpenMausBot` publishes them. | Proposed | Medium | Medium | Upstream GHCR | Signature verification passes before `podman pull` / digest switch. |
+| `MHS-007` | Operations | `mausctl rotate-ssh` for `guest_ed25519` | Automate admin SSH key rotation between host and guest without reinstalling the VM. | Proposed | Medium | Medium | None | `mausctl rotate-ssh` rotates key, updates `authorized_keys`, verifies SSH, and retires old key. |
 
-### Prioridad: Baja
+### Low Priority
 
-| ID | Categoría | Tarea | Descripción | Estado | Prioridad | Complejidad | Dependencias | Criterios de aceptación |
+| ID | Category | Task | Description | Status | Priority | Complexity | Dependencies | Acceptance Criteria |
 |---|---|---|---|---|---|---|---|---|
-| `MHS-008` | UX | Métricas JSON en `mausctl status --json` | Añadir salida estructurada JSON para facilitar monitorización externa desde scripts del administrador. | Propuesto | Baja | Baja | Ninguna | `mausctl status --json` emite JSON válido y pasa test unitario en `tests/`. |
-| `MHS-009` | Mantenimiento | Integración `shellcheck` obligatoria en `tests/run_all.sh` | Emitir aviso destacado o instalar comprobación en contenedor auxiliar cuando falte `shellcheck` en local. | Propuesto | Baja | Baja | Ninguna | Reporte claro en `run_all.sh` sin romper entornos minimalistas. |
-| `MHS-010` | Limpieza pública | Script auxiliar pre-publicación pública (`--orphan`) | Documentar/automatizar lista de comprobación previa a abrir el repositorio de privado a público (reescritura opcional de commits v0.1). | Propuesto | Baja | Baja | Decisión propietario | Guía verificada y sin impacto en el historial mientras sea privado. |
+| `MHS-008` | UX | Structured JSON output in `mausctl status --json` | Emit machine-readable JSON health/resource metrics for external monitoring scripts. | Proposed | Low | Low | None | `mausctl status --json` outputs valid JSON covered by unit tests. |
+| `MHS-009` | Maintenance | Highlight missing local `shellcheck` in `tests/run_all.sh` | Print an explicit warning when `shellcheck` is skipped locally. | Proposed | Low | Low | None | Clear warning printed without breaking minimal dev environments. |
+| `MHS-010` | Public release | Pre-publication orphan-branch helper checklist | Document/assist squashing legacy v0.1 history prior to switching the GitHub repo from private to public. | Proposed | Low | Low | Owner decision | Verified clean history export steps with zero impact while repo stays private. |

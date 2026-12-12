@@ -1,30 +1,30 @@
-# Seguridad e informe de auditoría técnica
+> **Language / Idioma:** **English** | [Español](es/seguridad.md)
 
-## Controles implementados
+# Security & Technical Audit Summary
 
-- **Aislamiento de cómputo**: OpenMausBot, sus motores CLI y sus escritorios corren dentro de una VM KVM dedicada; el anfitrión no instala OpenMausBot ni expone el socket de contenedores o directorios locales a la VM.
-- **Separación de cuentas en la VM**:
-  - `mausadmin`: cuenta administrativa SSH (sin contraseña, solo clave Ed25519 exclusiva del instalador).
-  - `omb`: usuario sin privilegios (`sudo` prohibido y verificado por aserción) que ejecuta Podman rootless y los contenedores.
-- **Socket Podman dentro de la VM**: el socket rootless de `omb` se monta únicamente en el contenedor servidor `openmausbot`, nunca dentro de los contenedores de escritorio `cua`, y permite a `omb` crear/gestionar solo sus propios contenedores rootless dentro de la VM.
-- **Contenedores endurecidos**: sin `--privileged`, `MemoryMax=3072M`, `TasksMax=1024`, `ShmSize=512m`, usuario no root dentro de la imagen (`maus` UID 1001 mapeado por `UserNS=keep-id`).
-- **Aislamiento de red fail-closed**: tabla `inet maus_guard` en prioridad `-10` con watchdog periódico cada 2 minutos (`maus-guard-watchdog.timer`).
-- **Cadena de suministro**: imagen Debian fijada por versión + SHA-512; `podman-remote` fijado por SHA-256; imagen OpenMausBot fijada por digest `@sha256:...`; guardia de actualización que rechaza imágenes que cambien `User` a `root`.
-- **Privacidad por defecto**: `OMB_OFF_THE_GRID=1` y `privacy.offTheGrid: true` desactivan eventos PostHog, check-in diario, `@devs` y favicons externos.
-- **Auditoría de repositorio e historial**: el escáner `tests/test_static_security.py` prohíbe secretos, claves privadas, direcciones IP LAN de ejemplo particular, `eval`, `nft flush ruleset` y archivos binarios inesperados.
+## Implemented Controls
 
-## Nota sobre historial Git heredado y limpieza opcional
+- **Compute isolation**: OpenMausBot, its CLI engines, and its desktops run inside a dedicated KVM VM; the host never installs OpenMausBot or exposes its container socket or host directories into the VM.
+- **VM account separation**:
+  - `mausadmin`: SSH admin account (no password, key-only via dedicated Ed25519 installer key).
+  - `omb`: unprivileged user (`sudo` forbidden and asserted) running rootless Podman and containers.
+- **Podman socket inside the VM**: `omb`'s rootless socket is mounted solely inside the `openmausbot` container, never inside `cua` desktop containers.
+- **Hardened containers**: no `--privileged`, `MemoryMax=3072M`, `TasksMax=1024`, `ShmSize=512m`, non-root user (`maus` UID 1001 via `UserNS=keep-id`).
+- **Fail-closed network isolation**: dedicated `nftables` table `inet maus_guard` at priority `-10` with a 2-minute watchdog timer (`maus-guard-watchdog.timer`).
+- **Supply chain**: Debian image pinned by build + SHA-512; `podman-remote` verified by SHA-256; OpenMausBot image pinned by `@sha256:...` digest; updater blocks any image switching `User` to `root`.
+- **Privacy defaults**: `OMB_OFF_THE_GRID=1` and `privacy.offTheGrid: true` disable PostHog telemetry, update check-ins, and external favicons.
+- **Repository & secret audit**: `tests/test_static_security.py` blocks secrets, private keys, real LAN/tailnet PII, `eval`, `nft flush ruleset`, broken Markdown links, and unexpected binaries.
 
-Los commits históricos iniciales del prototipo previo a v2.0.0 (`f792582` y `fd59100`) incluían ejemplos de usuario/IP LAN en documentación. Por respeto a no reescribir historia ajena automáticamente, dicho historial se mantiene intacto en el repo local. **Antes de publicar en un repositorio público de GitHub**, si deseas eliminar completamente cualquier rastro en commits antiguos, puedes crear una rama raíz limpia:
+## Legacy Git History Note
+
+Initial prototype commits prior to v2.0.0 (`f792582` and `fd59100`) included sample environment usernames/LAN IPs in docs and were kept untouched out of respect for existing Git history. **Before switching a private repository to public**, if you want to purge those early commits, create a clean orphan root branch on a verified checkout:
 
 ```bash
 git checkout --orphan clean-main
-git commit -m "Initial clean release v2.0.0 of Maus Home Server"
+git commit -m "Initial clean release v2.0.1 of Maus Home Server"
 git branch -M clean-main main
 ```
 
-O utilizar `git filter-repo` sobre una copia de respaldo antes de hacer `git push`.
+## OpenMausBot Approval Levels
 
-## Niveles de aprobación en OpenMausBot
-
-Según la documentación oficial de OpenMausBot (`docs/approval-levels.md`), los bots nuevos pueden iniciar por defecto en modo **Full access**. Al crear cada bot, revisa sus ajustes y selecciona **Ask for approval** o **Approve for me** para tareas que naveguen sitios externos o manipulen archivos/correos sensibles (riesgo de *prompt injection*).
+Per upstream OpenMausBot documentation (`docs/approval-levels.md`), newly created bots may start in **Full access** mode. Review each bot's settings and set **Ask for approval** or **Approve for me** for tasks browsing untrusted websites or handling sensitive files (prompt-injection risk).

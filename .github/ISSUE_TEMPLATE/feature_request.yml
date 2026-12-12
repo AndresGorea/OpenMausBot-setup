@@ -1,30 +1,30 @@
-name: Propuesta de mejora
-description: Sugerir una nueva capacidad, mejora operativa o endurecimiento de seguridad.
-title: "[Mejora]: "
+name: Feature Request
+description: Propose a new capability, operational improvement, or security hardening.
+title: "[Enhancement]: "
 labels: ["enhancement"]
 body:
   - type: textarea
     id: problem
     attributes:
-      label: Necesidad o problema a resolver
+      label: Problem or Need
     validations:
       required: true
   - type: textarea
     id: proposal
     attributes:
-      label: Propuesta técnica
-      description: Qué componente afecta (`install.sh`, `mausctl`, `nftables`, documentación, etc.) y criterios de aceptación esperados.
+      label: Technical Proposal
+      description: Affected components (`install.sh`, `mausctl`, `nftables`, docs, etc.) and expected acceptance criteria.
     validations:
       required: true
   - type: dropdown
     id: area
     attributes:
-      label: Área principal
+      label: Primary Area
       options:
-        - Seguridad y aislamiento
-        - Red / Tailscale / HTTPS
-        - Backups y restauración
-        - Actualizaciones / Podman
-        - Documentación / UX
+        - Security & Isolation
+        - Networking / Tailscale / HTTPS
+        - Backups & Restore
+        - Updates / Podman
+        - Documentation / UX
     validations:
       required: true

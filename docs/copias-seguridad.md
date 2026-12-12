@@ -1,26 +1,26 @@
-# Copias de seguridad automáticas (Restic)
+> **Language / Idioma:** **English** | [Español](es/copias-seguridad.md)
 
-## Arquitectura pull-only
+# Automatic Backups (Pull-Only Restic)
 
-El bot y el usuario sin privilegios `omb` dentro de la VM **no tienen acceso** al repositorio de copias ni a la clave de Restic. Es el anfitrión quien inicia periódicamente la conexión SSH (`mausadmin`), detiene brevemente el servicio `openmausbot` para obtener una copia consistente de SQLite/archivos (`BACKUP_CONSISTENCY=quiesce`), transmite los datos por flujo cifrado hacia `restic backup --stdin` y verifica integridad parcial.
+## Pull-Only Security Model
 
-## Política y retención predeterminada
+Neither OpenMausBot nor unprivileged user `omb` inside the VM holds credentials or write access to the backup repository. The physical host initiates SSH connections (`mausadmin`), briefly quiesces `openmausbot.service` (`BACKUP_CONSISTENCY=quiesce`), streams `/var/lib/maus-data/openmausbot` into encrypted `restic backup --stdin`, and runs partial repository checks.
 
-- **Programación**: diaria (`*-*-* 03:30:00` + retraso aleatorio de 10 min) mediante `maus-backup.timer`.
-- **Retención**: 7 copias diarias, 4 semanales y 3 mensuales (`--prune`).
-- **Exclusiones**: omite cachés reconstruibles (`node_modules`, `.cache`, `Cache`, `Code Cache`, `GPUCache`, `.npm`, `tmp`).
-- **Verificación**: ejecuta `restic check --read-data-subset=5%` tras cada copia.
+## Default Policy and Retention
 
-## Comandos habituales
+- **Schedule**: daily (`*-*-* 03:30:00` + 10 min random delay) via `maus-backup.timer`.
+- **Retention**: 7 daily, 4 weekly, and 3 monthly snapshots (`--prune`).
+- **Exclusions**: skips rebuildable caches (`node_modules`, `.cache`, `Cache`, `Code Cache`, `GPUCache`, `.npm`, `tmp`).
+- **Verification**: executes `restic check --read-data-subset=5%` after every backup.
+
+## Common Commands
 
 ```bash
-mausctl backup              # Ejecutar backup inmediato y verificarlo
-mausctl backup --list       # Listar snapshots disponibles
-mausctl backup --verify     # Verificar integridad del repositorio
+mausctl backup              # Run encrypted backup and verify now
+mausctl backup --list       # List stored Restic snapshots
+mausctl backup --verify     # Verify repository integrity (5% data subset)
 ```
 
-## Copia externa obligatoria para recuperación ante desastres
+## Off-Host Replication for Disaster Recovery
 
-Por defecto `BACKUP_REPO` apunta a `/var/lib/maus-homeserver/backups/restic` en el disco del anfitrión. **Si ese destino reside en el mismo disco NVMe que `data.qcow2`, protege frente a corrupción lógica o errores de actualización, NO frente al fallo físico del NVMe.**
-
-Configura un destino en disco externo, NAS o copia periódicamente la carpeta del repositorio Restic junto a `/var/lib/maus-homeserver/restic-password` (en ubicaciones separadas o cifrado en tu gestor de claves).
+By default, `BACKUP_REPO` points to `/var/lib/maus-homeserver/backups/restic` on the host disk. **If kept on the same physical NVMe as `data.qcow2`, it protects against logical corruption or bad upgrades, NOT physical NVMe failure.** Configure an external drive/NAS target or copy the Restic repository and `/var/lib/maus-homeserver/restic-password` off-host regularly.

@@ -1,28 +1,28 @@
-# Desinstalación completa y segura
+> **Language / Idioma:** **English** | [Español](es/desinstalacion.md)
 
-## Modos disponibles (`uninstall.sh` o `mausctl uninstall`)
+# Safe and Complete Uninstallation
 
-| Modo | Qué elimina | Qué conserva |
+## Available Modes (`uninstall.sh` or `mausctl uninstall`)
+
+| Mode | Removed | Preserved |
 |---|---|---|
-| `--plan` | Nada (simulación) | Todo el sistema |
-| `--keep-data` *(predeterminado)* | Servicios/timers systemd propios, VM `maus` (`--nvram`), red `maus-isolated`, tabla `inet maus_guard`, scripts en `/usr/local/`, cachés, `system.qcow2` | `data.qcow2`, repositorio Restic en `BACKUP_REPO`, Tailscale, SSH, firewall general y paquetes preexistentes |
-| `--purge-data` | Todo lo anterior **más** `data.qcow2`, `BACKUP_REPO`, claves SSH de administración, logs y `/etc/maus-homeserver` | Tailscale, SSH, firewall general del anfitrión y recursos libvirt ajenos |
+| `--plan` | Nothing (dry run) | Entire system |
+| `--keep-data` *(default)* | Project `systemd` units/timers, `maus` VM (`--nvram`), `maus-isolated` network, `inet maus_guard` table, `/usr/local/` scripts, caches, `system.qcow2` | `data.qcow2`, Restic `BACKUP_REPO`, Tailscale, SSH, host firewall rules, preexisting packages |
+| `--purge-data` | Everything above **plus** `data.qcow2`, `BACKUP_REPO`, admin SSH keys, logs, and `/etc/maus-homeserver` | Tailscale, SSH, unrelated host firewall rules and libvirt resources |
 
-## Ejecución recomendada
+## Recommended Usage
 
 ```bash
-# 1. Simular primero
+# 1. Dry-run first
 ./uninstall.sh --plan
 
-# 2. Desinstalar conservando tus datos y backups (por defecto)
+# 2. Uninstall while keeping persistent data and backups (default)
 ./uninstall.sh --keep-data
 
-# 3. Solo si deseas borrado definitivo (pide confirmación interactiva o --confirm-purge)
+# 3. Irreversible full wipe (asks for DELETE_DATA or --confirm-purge)
 ./uninstall.sh --purge-data
 ```
 
-## Retirada opcional de paquetes APT (`--remove-packages`)
+## Optional APT Package Removal (`--remove-packages`)
 
-Si añades `--remove-packages`, el desinstalador lee `installed_packages` en `/etc/maus-homeserver/manifest.json`, excluye paquetes base críticos (`openssh-client`, `openssh-server`, `tailscale`, `nftables`, `curl`, `python3`, `ca-certificates`), verifica que no tengan dependientes inversos (`apt-cache rdepends --installed`) y ejecuta `apt-get --simulate remove` antes de desinstalarlos. Nunca ejecuta `apt-get autoremove` a ciegas.
-
-Funciona incluso tras una instalación interrumpida y puede ejecutarse varias veces de forma idempotente sin dañar el checkout Git.
+When `--remove-packages` is specified, the uninstaller reads `installed_packages` from `/etc/maus-homeserver/manifest.json`, protects core system packages (`openssh-client`, `openssh-server`, `tailscale`, `nftables`, `curl`, `python3`, `ca-certificates`), verifies zero reverse dependencies via `apt-cache rdepends --installed`, and dry-runs `apt-get --simulate remove` before removing anything. It never runs blind `apt-get autoremove`.

@@ -1,34 +1,31 @@
-# ADR-0004: Tabla `nftables` dedicada `inet maus_guard` y watchdog fail-closed
+# ADR-0004: Dedicated `nftables` Table `inet maus_guard` and Fail-Closed Watchdog
 
-- **Estado**: Aceptado
-- **Fecha**: 2026-12-11
+- **Status**: Accepted
+- **Date**: 2026-12-11
 
-## Contexto
+## Context
 
-El anfitrión físico es un servidor compartido donde coexisten Docker, Tailscale, acceso SSH de administración y conectividad Wi-Fi en LAN. Las reglas de aislamiento de la VM no deben interferir con el tráfico del anfitrión ni borrar tablas existentes (`nft flush ruleset`), pero deben impedir de forma absoluta que un proceso comprometido dentro de la VM alcance la LAN, el propio anfitrión o interfaces VPN/contenedores.
+The physical Debian 13 host often runs Docker, Tailscale, SSH, and Wi-Fi LAN services simultaneously. VM isolation rules must never flush or break unrelated host rules (`nft flush ruleset`), yet must prevent any compromised VM process from reaching the LAN, host services, or VPN/container interfaces.
 
-## Decisión
+## Decision
 
-1. Gestionar exclusivamente `table inet maus_guard` (`add table` + `flush table inet maus_guard` sobre el mismo identificador), validada sintácticamente con `nft -c -f` antes de aplicarse.
-2. Evaluar con prioridad `-10` tanto `host_input` como `transit`:
-   - Permitir únicamente DHCPv4 (`67/68`) y DNS (`53`) hacia el gateway virtual y tráfico saliente hacia Internet público desde `VM_IP`.
-   - Bloquear todo IPv6, falsificación de IP origen (`ip saddr != VM_IP`), direcciones locales del anfitrión (`fib daddr type local`), saltos a interfaces `tailscale*`, `wg*`, `tun*`, `tap*`, `docker*`, `br-*`, `virbr*`, `podman*` y rangos privados/CGNAT/loopback/link-local/metadatos cloud (`169.254.0.0/16`)/documentación/multicast.
-3. Aplicar la tabla **antes** de `virsh net-start` y `virsh start` en `scripts/vm-start` (`maus-vm.service`).
-4. Ejecutar `maus-guard-watchdog.timer` cada 2 minutos: si la VM está en ejecución y falta `inet maus_guard`, restaura la tabla de inmediato o suspende/destruye la VM (fail-closed).
+1. Own exclusively `table inet maus_guard` (`add table` + `flush table inet maus_guard`), syntax-checked with `nft -c -f` before loading.
+2. Evaluate `host_input` and `transit` at priority `-10`:
+   - Permit only DHCPv4 (`67/68`) and DNS (`53`) to the virtual gateway plus outbound public Internet traffic from `VM_IP`.
+   - Drop all IPv6, source-IP spoofing (`ip saddr != VM_IP`), local host addresses (`fib daddr type local`), forwarding to `tailscale*`, `wg*`, `tun*`, `tap*`, `docker*`, `br-*`, `virbr*`, `podman*`, and RFC1918/CGNAT/loopback/link-local/cloud metadata (`169.254.0.0/16`)/documentation/multicast ranges.
+3. Load the table **before** `virsh net-start` and `virsh start` in `scripts/vm-start`.
+4. Run `maus-guard-watchdog.timer` every 2 minutes to restore the table if missing or immediately suspend/destroy the VM (fail-closed).
 
-## Alternativas evaluadas
+## Alternatives Considered
 
-- **Filtros únicamente en `nwfilter` de libvirt**: no cubre `fib daddr type local` ni bloqueos por interfaz de salida en el enrutamiento del anfitrión con la misma claridad y atomicidad.
-- **Unificado mediante `ufw`/`iptables-legacy`**: mezclaría cadenas ajenas del anfitrión/Docker y carece de la atomicidad de tabla dedicada en `nftables`.
+- **Libvirt `nwfilter` only**: lacks concise `fib daddr type local` and host egress interface drops across bridged routing.
+- **UFW / legacy `iptables`**: mixes rules into shared host chains instead of an atomic dedicated table.
 
-## Consecuencias
+## Consequences
 
-- El aislamiento permanece operativo y auditable con `sudo nft list table inet maus_guard` sin perturbar Docker ni Tailscale en el anfitrión.
-- Efecto esperado: desde dentro de la VM no es alcanzable la red tailnet ni la LAN (incluyendo el autocomprobador `Reach` de `openmausbot pair`).
+- Host Docker/Tailscale/SSH remain untouched while `sudo nft list table inet maus_guard` stays cleanly auditable.
+- Expected side effect: `openmausbot pair` inside the VM sees `Reach ✗` for tailnet/LAN URLs because the VM itself is isolated from them.
 
-## Referencias
+## References
 
-- [templates/maus-guard.nft.tmpl](../../templates/maus-guard.nft.tmpl)
-- [scripts/vm-start](../../scripts/vm-start)
-- [scripts/guard-watchdog.sh](../../scripts/guard-watchdog.sh)
-- [docs/redes.md](../redes.md)
+- [templates/maus-guard.nft.tmpl](../../templates/maus-guard.nft.tmpl) · [scripts/vm-start](../../scripts/vm-start) · [scripts/guard-watchdog.sh](../../scripts/guard-watchdog.sh)

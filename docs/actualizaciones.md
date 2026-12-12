@@ -1,19 +1,19 @@
-# Actualizaciones automáticas
+> **Language / Idioma:** **English** | [Español](es/actualizaciones.md)
+
+# Automatic Updates
 
 ## 1. OpenMausBot (`maus-update.timer`)
 
-- **Frecuencia**: semanal (`Sun *-*-* 04:00:00` + retraso aleatorio de 15 min), ejecutado como usuario sin privilegios `omb`.
-- **Política de selección (`scripts/release-select.py`)**:
-  - Solo versiones estables `vX.Y.Z` (excluye borradores y `prerelease`).
-  - Espera predeterminada de **48 horas** tras la publicación (`UPDATE_COOLDOWN_HOURS=48`).
-  - Permite adelantar manualmente un parche crítico de seguridad con `--security-tag vX.Y.Z`.
-  - Nunca realiza `git pull` de `main` ni compila desde código en el invitado de 3,5 GiB; descarga la imagen oficial precompilada `ghcr.io/milind-soni/openmausbot` y la fija por `@sha256:...`.
-- **Guardias previas**:
-  - Bloqueo `flock`, comprobación de marcador `in-progress`, pausa automática si `unattended-upgrade` o `apt-get` está corriendo, pausa si hay escritorios privados activos (`com.openmausbot.local-vm=1`), comprobación de RAM libre (`>= 768 MiB`) y espacio (`>= 2*datos + 4 GiB`).
-  - **Guardia de cadena de suministro**: rechaza la actualización si la nueva imagen cambia `User` a `root` o vacío.
-- **Copia y rollback**: antes de cambiar la imagen detiene `openmausbot.service`, verifica consistencia SQLite + `tar`, aplica el nuevo digest y valida dos veces `/api/health`. Ante fallo de arranque o migración incompatible restaura datos, `.env` y unidad Quadlet anteriores automáticamente.
+- **Schedule**: weekly (`Sun *-*-* 04:00:00` + 15 min random delay), executed as unprivileged user `omb`.
+- **Release Selection (`scripts/release-select.py`)**:
+  - Evaluates only stable `vX.Y.Z` tags (excludes drafts, pre-releases, and downgrades).
+  - Enforces a **48-hour cooldown** after publication (`UPDATE_COOLDOWN_HOURS=48`, bypassable only via `--security-tag vX.Y.Z`).
+  - Pulls official digest-pinned `ghcr.io/milind-soni/openmausbot@sha256:...` images (never `git pull` or source builds).
+- **Safety Guards & Rollback**:
+  - `flock` lock, `in-progress` guard, defers if `apt-get`/`unattended-upgrade` is active, defers if any private desktop (`com.openmausbot.local-vm=1`) is running, verifies free RAM (`>= 768 MiB`) and disk (`>= 2*data + 4 GiB`), and **blocks** any candidate image configuring `User=root` or UID `0`.
+  - Takes a local consistent SQLite + `tar` snapshot before updating `.env` and Quadlet unit; rolls back automatically if `/api/health` fails twice.
 
-## 2. Sistema operativo invitado y anfitrión
+## 2. Guest OS and Physical Host Updates
 
-- **Invitado Debian 13**: `unattended-upgrades` aplica parches de seguridad oficiales (`Automatic-Reboot "false"`). `mausctl status` y `mausctl doctor` avisan cuando `/var/run/reboot-required` está presente para que reinicies en un momento seguro (`mausctl restart`).
-- **Anfitrión físico**: este proyecto **no** instala actualizaciones automáticas globales en el anfitrión para no interferir con tus otros servicios. Mantén el anfitrión actualizado manualmente según tu política habitual (`sudo apt update && sudo apt upgrade`).
+- **Debian 13 Guest**: `unattended-upgrades` applies security patches automatically with `Automatic-Reboot "false"`. `mausctl status` and `mausctl doctor` warn when `/var/run/reboot-required` exists so you can reboot cleanly via `mausctl restart`.
+- **Physical Host**: this project does **not** alter host-wide automatic update policies to avoid disrupting other host services; apply host Debian updates per your regular schedule.

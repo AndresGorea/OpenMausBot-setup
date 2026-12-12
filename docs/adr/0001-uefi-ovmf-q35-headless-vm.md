@@ -1,32 +1,30 @@
-# ADR-0001: Firmware UEFI (OVMF) y máquina Q35 para VM Debian 13 sin salida gráfica
+# ADR-0001: UEFI (OVMF) Firmware and Q35 Machine for Headless Debian 13 VM
 
-- **Estado**: Aceptado
-- **Fecha**: 2026-12-11
+- **Status**: Accepted
+- **Date**: 2026-12-11
 
-## Contexto
+## Context
 
-La primera versión del instalador definía la VM Debian 13 (`debian-13-genericcloud-amd64`) con arranque Legacy SeaBIOS y `--graphics none`. En despliegues reales sobre Debian 13 y KVM, la VM quedaba bloqueada indefinidamente tras mostrar `Booting 'Debian GNU/Linux'` en la consola serie, sin obtener concesión DHCP ni responder por SSH.
+The initial prototype defined the Debian 13 (`debian-13-genericcloud-amd64`) VM using Legacy SeaBIOS and `--graphics none`. On real Debian 13 KVM hosts, the VM hung indefinitely after `Booting 'Debian GNU/Linux'` on the serial console, never receiving a DHCP lease or starting SSH.
 
-Las pruebas controladas en KVM demostraron de forma reproducible (`tests/test_kvm_boot.sh`) que la combinación SeaBIOS + `-vga none` falla antes de arrancar el kernel en la imagen cloud de Debian 13, independientemente del estado de HPET. Además, depender únicamente de `net-dhcp-leases` sin `network-config` explícito dificulta el diagnóstico si la MAC o la interfaz cambian.
+Controlled 2x2 KVM testing (`tests/test_kvm_boot.sh`) reproduced the root cause: SeaBIOS paired with `-vga none` fails before loading the Linux kernel on Debian 13 cloud images regardless of HPET settings. Furthermore, relying solely on `net-dhcp-leases` without an explicit `network-config` makes boot diagnostics brittle.
 
-## Decisión
+## Decision
 
-1. Definir la VM siempre con `--machine q35 --boot uefi` (paquete `ovmf`), manteniendo `--graphics none` y consola serie registrada en `/var/log/maus-homeserver/vm-console.log`.
-2. Inyectar en `seed.iso` un archivo `network-config` v2 explícito emparejando la MAC fija `VM_MAC` con DHCPv4 e IPv6/RA desactivados.
-3. Conservar en `tests/test_kvm_boot.sh` una prueba real de regresión que reproduce el fallo de SeaBIOS y valida el arranque UEFI.
+1. Always provision the VM with `--machine q35 --boot uefi` (`ovmf`), keeping `--graphics none` and serial console logging to `/var/log/maus-homeserver/vm-console.log`.
+2. Inject an explicit v2 `network-config` into `seed.iso` matching the fixed `VM_MAC` address with DHCPv4 enabled and IPv6/RA disabled.
+3. Retain an automated real KVM regression test in `tests/test_kvm_boot.sh` verifying both the SeaBIOS failure and UEFI success.
 
-## Alternativas evaluadas
+## Alternatives Considered
 
-- **Añadir VGA virtual (`-vga std` / Spice) bajo SeaBIOS**: innecesario para un servidor sin escritorio gráfico en hipervisor y añade superficie gráfica extra en QEMU.
-- **Usar imagen ISO con instalador Debian (`preseed`)**: multiplica tiempo, fragilidad de instalación y tamaño frente a `genericcloud` verificado por SHA-512.
+- **Virtual VGA (`-vga std` / Spice) under SeaBIOS**: unnecessary graphical attack surface on a headless server.
+- **Full Debian ISO installer (`preseed`)**: slower, larger, and less reproducible than SHA-512 verified `genericcloud`.
 
-## Consecuencias
+## Consequences
 
-- Arranque determinista de Debian 13 en modo headless (~6-15 s hasta SSH).
-- Requiere el paquete `ovmf` en el anfitrión y limpiar `--nvram` al desinstalar la VM (`uninstall.sh`).
+- Deterministic headless Debian 13 boot (~6–15 s to SSH).
+- Requires `ovmf` on the host and `--nvram` cleanup during `uninstall.sh`.
 
-## Referencias
+## References
 
-- [install.sh](../../install.sh)
-- [scripts/lib/render.py](../../scripts/lib/render.py)
-- [tests/test_kvm_boot.sh](../../tests/test_kvm_boot.sh)
+- [install.sh](../../install.sh) · [scripts/lib/render.py](../../scripts/lib/render.py) · [tests/test_kvm_boot.sh](../../tests/test_kvm_boot.sh)

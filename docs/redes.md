@@ -1,27 +1,29 @@
-# Redes y firewall de aislamiento
+> **Language / Idioma:** **English** | [Español](es/redes.md)
 
-## Topología de red
+# Networking & Isolation Firewall
+
+## Network Topology
 
 ```mermaid
 flowchart TD
-    VM["VM maus (192.168.247.10 · eth0 / MAC fijada)"] -->|"virbr-maus"| Guard["nftables table inet maus_guard (priority -10)"]
-    Guard -->|"Permitido: DHCP 67/68 + DNS 53 a 192.168.247.1"| HostDNS["dnsmasq libvirt en anfitrión"]
-    Guard -->|"Permitido: salida a Internet público (NAT)"| WAN["Internet público"]
-    Guard -->|"BLOQUEADO: fib daddr type local"| HostLocal["IPs locales y públicas del anfitrión"]
-    Guard -->|"BLOQUEADO: tailscale*, wg*, tun*, docker*, virbr*"| VPN["Interfaces VPN / contenedores / otras VMs"]
-    Guard -->|"BLOQUEADO: RFC1918, CGNAT, link-local, 169.254/16"| LAN["LAN doméstica y metadatos cloud"]
-    Guard -->|"BLOQUEADO: IPv6 completo"| IPv6["Sin tránsito IPv6"]
+    VM["VM maus (192.168.247.10 · fixed MAC)"] -->|"virbr-maus"| Guard["nftables table inet maus_guard (priority -10)"]
+    Guard -->|"Allowed: DHCP 67/68 + DNS 53 to 192.168.247.1"| HostDNS["libvirt dnsmasq on host"]
+    Guard -->|"Allowed: outbound public Internet (NAT)"| WAN["Public Internet"]
+    Guard -->|"DROPPED: fib daddr type local"| HostLocal["Host local and public IPs"]
+    Guard -->|"DROPPED: tailscale*, wg*, tun*, docker*, virbr*"| VPN["VPN / container / other bridge interfaces"]
+    Guard -->|"DROPPED: RFC1918, CGNAT, link-local, 169.254/16"| LAN["Home LAN and cloud metadata"]
+    Guard -->|"DROPPED: all IPv6"| IPv6["Zero IPv6 transit"]
 ```
 
-## Tabla dedicada `inet maus_guard`
+## Dedicated Table `inet maus_guard`
 
-- **Nunca vacía reglas ajenas**: solo crea y gestiona `table inet maus_guard` (`config/maus-guard.nft`), preservando intactas las reglas de Tailscale, UFW, Docker o del administrador.
-- **Anti-spoofing**: en `transit`, descarta cualquier paquete saliente de `virbr-maus` cuya IP origen no sea exactamente `VM_IP` (`192.168.247.10`).
-- **Bloqueo local del anfitrión (`fib daddr type local`)**: impide que la VM alcance los puertos locales del anfitrión incluso si intenta dirigirse a la IP pública actual de la conexión del servidor.
-- **Bloqueo de interfaces VPN y puentes**: impide encaminar paquetes de la VM hacia `tailscale*`, `wg*`, `tun*`, `tap*`, `docker*`, `br-*`, `virbr*`, `podman*`.
-- **Tráfico entrante a la VM**: `oifname "virbr-maus" ct state != { established, related } counter drop` bloquea conexiones nuevas no solicitadas hacia la VM.
+- **Never flushes unrelated host rules**: operates strictly inside `table inet maus_guard` (`config/maus-guard.nft`), leaving Tailscale, Docker, UFW, or custom host tables intact.
+- **Anti-spoofing**: drops outbound packets on `virbr-maus` whose source IP is not strictly `VM_IP` (`192.168.247.10`).
+- **Local host blocking (`fib daddr type local`)**: prevents the VM from reaching host local ports even via the host's current WAN/public IP.
+- **VPN & bridge isolation**: drops forwarding toward `tailscale*`, `wg*`, `tun*`, `tap*`, `docker*`, `br-*`, `virbr*`, and `podman*`.
+- **Inbound block**: `oifname "virbr-maus" ct state != { established, related } counter drop` blocks unsolicited inbound traffic to the VM.
 
-## Persistencia y recuperación ante recarga del firewall (fail-closed)
+## Fail-Closed Watchdog Recovery
 
-1. `maus-vm.service` invoca `/usr/local/sbin/maus-vm-start`, que valida (`nft -c -f`) y aplica `maus-guard.nft` **antes** de iniciar `maus-isolated` y `maus`. Si `nft` falla, la VM no arranca.
-2. `maus-guard-watchdog.timer` comprueba cada 2 minutos si la tabla `inet maus_guard` sigue cargada mientras `maus` corre. Si una herramienta externa ejecutó `nft flush ruleset`, el watchdog recarga inmediatamente `/etc/maus-homeserver/maus-guard.nft`; si no logra restaurarla, suspende/detiene la VM de inmediato.
+1. `maus-vm.service` invokes `/usr/local/sbin/maus-vm-start`, which validates (`nft -c -f`) and loads `maus-guard.nft` **before** starting `maus-isolated` and `maus`.
+2. `maus-guard-watchdog.timer` runs every 2 minutes while `maus` is running. If another tool wiped `inet maus_guard` (e.g., external `nft flush ruleset`), the watchdog immediately restores it or suspends/stops the VM.

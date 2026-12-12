@@ -1,5 +1,5 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Reportar vulnerabilidad de seguridad (Privado)
+  - name: Report a Security Vulnerability (Private)
     url: https://github.com/AndresGorea/OpenMausBot-setup/security/advisories/new
-    about: Consulta SECURITY.md antes de reportar fallos sensibles; no abras issues públicos para vulnerabilidades activas.
+    about: Read SECURITY.md before reporting sensitive issues; never open public issues for active vulnerabilities.

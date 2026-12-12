@@ -1,35 +1,33 @@
-# ADR-0007: Separación FHS entre repositorio y estado con instalador por manifiesto
+# ADR-0007: Host FHS Separation and Manifest-Driven Installer/Uninstaller Lifecycle
 
-- **Estado**: Aceptado
-- **Fecha**: 2026-12-11
+- **Status**: Accepted
+- **Date**: 2026-12-11
 
-## Contexto
+## Context
 
-La versión preliminar guardaba claves SSH, estado y discos dentro de `.state/` en el directorio de trabajo Git y dependía de rutas relativas al checkout. Esto mezclaba código publicable con secretos locales, dificultaba ejecutar comandos tras mover o actualizar el repo y carecía de un inventario confiable para desinstalar sin dañar recursos ajenos al proyecto en un servidor compartido.
+Prototype v1 kept `.state/`, SSH keys, and VM disks inside the Git checkout and relied on relative paths. That risked leaking secrets into Git, coupled runtime services to checkout location, and lacked an exact inventory for safely uninstalling on a shared server.
 
-## Decisión
+## Decision
 
-1. Mantener el checkout Git 100 % libre de estado, secretos, certificados o binarios de VM, reforzado mediante `.gitignore` y el escáner estático en `tests/test_static_security.py`.
-2. Instalar todo el runtime y estado operativo bajo rutas FHS del sistema (parametrizables vía `MAUS_ROOT_PREFIX` en pruebas):
-   - Código instalado: `/usr/local/libexec/maus-homeserver/`, `/usr/local/sbin/maus-*`, `/usr/local/bin/mausctl`.
-   - Configuración y manifiesto: `/etc/maus-homeserver/`.
-   - Estado reanudable, claves SSH y backups: `/var/lib/maus-homeserver/`.
-   - Caché y logs: `/var/cache/maus-homeserver/`, `/var/log/maus-homeserver/`.
-   - Imágenes QCOW2 e ISO: `/var/lib/libvirt/images/maus/`.
-3. Registrar paquetes preexistentes vs. paquetes instalados, unidades `systemd`, rutas y recursos libvirt en `/etc/maus-homeserver/manifest.json` para que `uninstall.sh` retire exclusivamente lo creado por Maus Home Server.
-4. Leer la configuración mediante parser `case` sin `eval` (`scripts/lib/config.sh`) y escribir estado/manifiestos de forma atómica (`mkstemp` + `os.replace`).
+1. Keep the Git repository 100% free of runtime state, keys, certs, and VM disks via `.gitignore` and `tests/test_static_security.py`.
+2. Deploy code and state under standard system FHS directories (overridable via `MAUS_ROOT_PREFIX` in tests):
+   - Installed code: `/usr/local/libexec/maus-homeserver/`, `/usr/local/sbin/maus-*`, `/usr/local/bin/mausctl`.
+   - Config & manifest: `/etc/maus-homeserver/`.
+   - State, SSH keys, backups: `/var/lib/maus-homeserver/`.
+   - Cache, logs, disks: `/var/cache/maus-homeserver/`, `/var/log/maus-homeserver/`, `/var/lib/libvirt/images/maus/`.
+3. Record preexisting vs. project-installed packages, systemd units, paths, and libvirt names in `/etc/maus-homeserver/manifest.json` so `uninstall.sh` removes only project resources safely.
+4. Parse config via allowlisted `case` assignment without `eval` (`scripts/lib/config.sh`) and write state/manifest JSON atomically (`mkstemp` + `os.replace`).
 
-## Alternativas evaluadas
+## Alternatives Considered
 
-- **`source` directo de archivos `.conf`/`.env`**: vulnerable a inyección arbitraria de comandos si se edita manualmente un archivo de configuración.
-- **Desinstalación por listado fijo con `apt-get autoremove`**: riesgosa en un servidor compartido porque podría eliminar paquetes usados por Docker, Tailscale u otros servicios.
+- **Sourcing `.conf` / `.env` directly in Bash**: vulnerable to arbitrary command execution on malformed/edited files.
+- **`apt-get autoremove` on uninstall**: unsafe on shared multi-service hosts.
 
-## Consecuencias
+## Consequences
 
-- El sistema instalado funciona de manera autónoma respecto al repositorio clonado.
-- Cualquier cambio en scripts del repositorio requiere reinstalar (`./install.sh --apply` o copiar a `/usr/local/libexec/maus-homeserver/`) para aplicarse en producción.
+- Installed services run independently of the Git checkout.
+- Updating scripts in the Git clone requires running `./install.sh --apply` (or reinstalling scripts) to update `/usr/local/libexec/maus-homeserver/`.
 
-## Referencias
+## References
 
-- [scripts/lib/common.sh](../../scripts/lib/common.sh) · [scripts/lib/config.sh](../../scripts/lib/config.sh) · [scripts/lib/state.py](../../scripts/lib/state.py)
-- [install.sh](../../install.sh) · [uninstall.sh](../../uninstall.sh)
+- [scripts/lib/common.sh](../../scripts/lib/common.sh) · [scripts/lib/config.sh](../../scripts/lib/config.sh) · [install.sh](../../install.sh) · [uninstall.sh](../../uninstall.sh)

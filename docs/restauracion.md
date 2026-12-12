@@ -1,35 +1,37 @@
-# Restauración y recuperación ante desastres
+> **Language / Idioma:** **English** | [Español](es/restauracion.md)
 
-## 1. Restaurar datos desde Restic (`mausctl restore`)
+# Restore and Disaster Recovery
 
-1. Lista los snapshots disponibles y verifica el repositorio:
+## 1. Restoring Data from Restic (`mausctl restore`)
+
+1. List snapshots and verify repository integrity:
    ```bash
    mausctl backup --list
    mausctl backup --verify
    ```
-2. Simula comprobación de un snapshot concreto:
+2. Dry-run verification for a specific snapshot:
    ```bash
    /usr/local/libexec/maus-homeserver/restore.sh --snapshot latest --check
    ```
-3. Restaura (conserva automáticamente los datos actuales en `/var/lib/maus-data/pre-restore-<fecha>` antes de sustituir):
+3. Restore (automatically preserves current data at `/var/lib/maus-data/pre-restore-<timestamp>` before swapping):
    ```bash
    mausctl restore --snapshot latest
    ```
 
-## 2. Reinstalar la VM conservando `data.qcow2` intacto
+## 2. Reinstalling the VM While Preserving `data.qcow2`
 
-Si necesitas reconstruir el sistema operativo de la VM (por corrupción de `system.qcow2` o actualización mayor de Debian):
+If `system.qcow2` must be rebuilt cleanly:
 
-1. Detén la VM y ejecuta desinstalación conservando datos:
+1. Uninstall keeping persistent data and backups:
    ```bash
    ./uninstall.sh --keep-data
    ```
-2. Vuelve a instalar con `./install.sh --apply` (usando tu mismo `ENCRYPTION_PROFILE`).
-3. El instalador detecta `data.qcow2` existente, **no lo formatea**, lo adjunta a la nueva VM, `guest-bootstrap.sh` reconoce la firma `crypto_LUKS` / `MAUS_DATA` y monta tus conversaciones, bots, credenciales y workspaces intactos.
+2. Reinstall with `./install.sh --apply` (using the same `ENCRYPTION_PROFILE` — and restoring `/etc/maus-keys/data.key` if `standard`).
+3. The installer detects existing `data.qcow2`, **never reformats it**, attaches `virtio-MAUS_DATA`, and mounts existing conversations, bots, and workspaces intact.
 
-## 3. Recuperación de actualización fallida de OpenMausBot
+## 3. Recovering From an Interrupted OpenMausBot Update
 
-El actualizador `guest-update.sh` realiza rollback automático ante cualquier fallo de salud tras cambiar la imagen. Si un corte eléctrico interrumpió la ventana de actualización y queda el marcador `/var/lib/maus-data/.maus-maintenance/in-progress`:
+`guest-update.sh` rolls back automatically on health-check failures. If a power loss left `/var/lib/maus-data/.maus-maintenance/in-progress`:
 
 ```bash
 mausctl update logs

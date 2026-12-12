@@ -1,35 +1,37 @@
-# Escritorios privados y aplicaciones
+> **Language / Idioma:** **English** | [Español](es/escritorios.md)
 
-## Escritorios gestionados por OpenMausBot
+# Private Desktops & Tool Profiles
 
-OpenMausBot crea escritorios XFCE aislados mediante Podman rootless usando la imagen oficial fijada por digest `docker.io/trycua/xfce-cua` a través de `podman-remote` y `OMB_LOCAL_VM_PATH_MAP`.
+## OpenMausBot Managed Desktops
 
-- Configuración inicial en `/var/lib/maus-data/openmausbot/.openmausbot/config.json`:
+OpenMausBot creates isolated XFCE desktops via rootless Podman using digest-pinned `docker.io/trycua/xfce-cua` via `podman-remote` and `OMB_LOCAL_VM_PATH_MAP`.
+
+- Initial defaults written to `/var/lib/maus-data/openmausbot/.openmausbot/config.json`:
   - `mode: "per-bot"`, `maxInstances: 1`, `memoryGb: 2`, `cpus: 2`, `idleTimeoutMinutes: 60`.
-- El navegador principal es el incluido por la imagen oficial; no se instala un segundo escritorio completo en la VM ni se duplica navegador innecesariamente.
-- El espacio de trabajo `/home/cua/workspace` y el perfil del navegador persisten en `/var/lib/maus-data/openmausbot` entre recreaciones del escritorio.
+- Uses the official container browser directly without installing redundant browsers or a second VM desktop.
+- `/home/cua/workspace` and browser profiles persist inside `/var/lib/maus-data/openmausbot`.
 
-## Perfiles de herramientas (`desktop-tools.sh`)
+## Utility Profiles (`desktop-tools.sh`)
 
-Puedes instalar utilidades en un escritorio activo desde el anfitrión sin abrir terminal gráfica:
+Install common tools into an active desktop container directly from the host:
 
 ```bash
-mausctl status                                   # Identifica el nombre del contenedor escritorio
-mausctl desktop-tools NOMBRE_CONTENEDOR recommended
+mausctl status                                   # Find active desktop container name
+mausctl desktop-tools CONTAINER_NAME recommended
 ```
 
-Perfiles disponibles:
+Available profiles:
 
 - **`basic`**: `thunar`, `mousepad`, `git`, `curl`, `wget`, `jq`, `sqlite3`, `zip`, `unzip`, `p7zip-full`, `htop`.
 - **`office`**: `basic` + `libreoffice-writer`, `libreoffice-calc`, `libreoffice-impress`, `evince`, `ristretto`, `poppler-utils`.
 - **`dev`**: `basic` + `python3`, `python3-venv`, `python3-pip`, `build-essential`, `ripgrep`.
 - **`multimedia`**: `basic` + `ffmpeg`, `imagemagick`, `tesseract-ocr`, `tesseract-ocr-spa`, `tesseract-ocr-eng`.
-- **`recommended`** (predeterminado): `basic` + `office` + `multimedia`.
+- **`recommended`** *(default)*: `basic` + `office` + `multimedia`.
 
-## Persistencia y reaplicación al recrear el escritorio
+## Reapplying Tools After Container Recreation
 
-Los paquetes instalados con `apt` dentro del contenedor no sobreviven cuando OpenMausBot recrea el contenedor desde la imagen base (aunque `/home/cua/workspace` sí persiste). Para facilitar la reaplicación:
+APT packages installed inside the ephemeral container rootfs do not survive container recreation (even though `/home/cua/workspace` persists):
 
-1. `desktop-tools.sh` guarda el perfil seleccionado en `/home/cua/workspace/.maus-desktop-profile` y genera `/home/cua/workspace/bin/reapply-desktop-tools.sh`.
-2. Tras recrear un escritorio, ejecuta simplemente `mausctl desktop-tools NUEVO_CONTENEDOR recommended` (es idempotente y omite paquetes ya presentes).
-3. Para paquetes adicionales ocasionales dentro del usuario `cua`, prefiere instalaciones de usuario (`pip install --user` o binarios en `~/.local/bin`), que sí persisten en el workspace durable.
+1. `desktop-tools.sh` persists the selected profile at `/home/cua/workspace/.maus-desktop-profile` and writes `/home/cua/workspace/bin/reapply-desktop-tools.sh`.
+2. After recreating a desktop, re-run `mausctl desktop-tools NEW_CONTAINER recommended` idempotently.
+3. For occasional user tools, prefer `~/.local/bin` or `pip install --user` inside `/home/cua/workspace`.

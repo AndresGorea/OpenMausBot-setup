@@ -1,53 +1,55 @@
+> **Language / Idioma:** **English** | [Español](README.es.md)
+
 # Maus Home Server
 
-Instalador y sistema de operación seguro, idempotente y reanudable para desplegar **[OpenMausBot](https://github.com/milind-soni/OpenMausBot)** en un servidor doméstico **Debian 13 (Trixie, x86_64)** dentro de una máquina virtual **KVM/QEMU** aislada, con **Podman rootless**, disco de datos independiente cifrado con **LUKS2**, acceso privado **HTTPS** y copias de seguridad cifradas con **Restic**.
+Safe, idempotent, and resumable installer and operations toolkit for deploying **[OpenMausBot](https://github.com/milind-soni/OpenMausBot)** on a **Debian 13 (Trixie, x86_64)** home server inside an isolated **KVM/QEMU** virtual machine, with **rootless Podman**, a separated **LUKS2**-encrypted data disk, private **HTTPS** access, and encrypted **Restic** backups.
 
 > [!IMPORTANT]
-> Este repositorio contiene exclusivamente infraestructura, scripts, plantillas, pruebas y documentación (sin secretos, claves ni datos personales). Se ha validado la suite automatizada (pruebas estáticas, unitarias, E2E simuladas y arranque real KVM/UEFI) **y** un despliegue operativo en servidor físico Debian 13 (`8 GiB` RAM, Tailscale Serve HTTPS, `openmausbot` activo en `/api/health`, `mausctl doctor` con `0` problemas críticos y respaldo Restic verificado). La matriz completa de lo ya verificado frente a las validaciones físicas extendidas pendientes se detalla en [docs/pruebas.md](docs/pruebas.md) y [BACKLOG.md](BACKLOG.md).
+> This repository contains only infrastructure, scripts, templates, automated tests, and documentation (no secrets, keys, or personal data). Both the automated test suite (static security checks, unit tests, isolated E2E mocks, and real KVM/UEFI boot tests) **and** a live deployment on physical Debian 13 hardware (`8 GiB` RAM, Tailscale Serve HTTPS, `openmausbot` healthy on `/api/health`, `mausctl doctor` with `0` critical issues, and verified Restic backup) have passed. See [docs/pruebas.md](docs/pruebas.md) and [BACKLOG.md](BACKLOG.md) for the exact breakdown of verified checks vs. pending extended hardware checks.
 
 ---
 
-## Propósito y funcionalidades principales
+## Purpose and Key Capabilities
 
-**[OpenMausBot](https://github.com/milind-soni/OpenMausBot)** (Apache-2.0) permite operar asistentes de IA con terminal, navegador Chromium integrado y escritorios Linux privados (`trycua/xfce-cua`). En un servidor doméstico compartido de **8 GiB de RAM**, ejecutarlo directamente en el anfitrión supone un riesgo innecesario. **Maus Home Server** resuelve este problema ofreciendo:
+**[OpenMausBot](https://github.com/milind-soni/OpenMausBot)** (Apache-2.0) runs AI assistants with terminal access, an integrated Chromium browser, and private Linux desktops (`trycua/xfce-cua`). Running it directly on a shared **8 GiB RAM** home server exposes the host unnecessarily. **Maus Home Server** isolates the workload by providing:
 
-- **Aislamiento de cómputo**: VM dedicada Debian 13 (UEFI OVMF + Q35); OpenMausBot jamás se instala en el anfitrión ni accede a sus sockets o carpetas.
-- **Aislamiento de red fail-closed**: tabla `nftables` dedicada `inet maus_guard` sin usar nunca `nft flush ruleset` y watchdog automático (`maus-guard-watchdog.timer`).
-- **Separación estricta código/datos y cifrado**: `system.qcow2` (30 GiB) separado de `data.qcow2` (50 GiB LUKS2, perfiles `standard` y `strict`) y swap cifrada efímera por arranque.
-- **Podman rootless Quadlet**: usuario sin privilegios `omb` (sin `sudo`) e imagen oficial fijada por digest `@sha256:...`, evitando compilaciones locales costosas en RAM.
-- **Acceso privado HTTPS**: único Caddy en loopback (`tls internal` vía túnel SSH o integración privada con **Tailscale Serve** sin Funnel ni puertos LAN).
-- **Respaldo pull-only y actualizaciones seguras**: backups diarios Restic desde el anfitrión y actualizador semanal con ventana de enfriamiento, pausa si hay escritorios activos, guardia contra imágenes `root` y rollback automático.
-- **Instalación y desinstalación por manifiesto**: progreso reanudable (`state.json`) y retirada limpia (`--keep-data` por defecto, `--purge-data` con confirmación explícita).
+- **Compute isolation**: Dedicated Debian 13 VM (UEFI OVMF + Q35); OpenMausBot is never installed on the host and has zero access to host sockets or directories.
+- **Fail-closed network isolation**: Dedicated `nftables` table `inet maus_guard` (never running `nft flush ruleset`) paired with an automatic watchdog timer (`maus-guard-watchdog.timer`).
+- **Strict OS/data separation & encryption at rest**: `system.qcow2` (30 GiB) separated from `data.qcow2` (50 GiB LUKS2, `standard` and `strict` profiles) plus ephemeral encrypted swap on every boot.
+- **Rootless Podman Quadlet**: Unprivileged user `omb` (no `sudo`) running the official image pinned by `@sha256:...` digest, avoiding RAM-heavy source builds.
+- **Private HTTPS access**: Single loopback Caddy reverse proxy (`tls internal` over SSH tunnel or private **Tailscale Serve** integration without Funnel or open LAN ports).
+- **Pull-only backups & guarded updates**: Daily encrypted Restic backups pulled from the host and weekly OpenMausBot release checks with 48 h cooldown, active-desktop deferral, non-root image guard, and automatic rollback.
+- **Manifest-driven lifecycle**: Resumable phase tracking (`state.json`) and clean uninstall (`--keep-data` by default, `--purge-data` only on explicit confirmation).
 
 ---
 
-## Stack tecnológico
+## Technology Stack
 
-| Capa | Tecnología | Versión / Referencia |
+| Layer | Technology | Version / Reference |
 |---|---|---|
-| Hipervisor anfitrión | QEMU/KVM + `libvirt` + OVMF (UEFI Q35) | Debian 13 (`trixie`) |
-| Aislamiento de red | `nftables` (`table inet maus_guard`) + `systemd` timers | Debian 13 |
-| Sistema invitado | Debian 13 `genericcloud` (`cloud-init` NoCloud) + `cryptsetup` LUKS2 | Build fijado + SHA-512 |
-| Contenedores | Podman rootless + Quadlet + `podman-remote` | Podman `5.4.x` / `podman-remote` `5.8.3` |
-| Proxy HTTPS | Caddy (`tls internal` / Tailscale Serve) | Caddy `2.6.x` |
-| Backups y CLI | Restic (pull-only SSH) + Bash / Python 3 (`mausctl`) | Debian 13 + Python `3.13` |
+| Host hypervisor | QEMU/KVM + `libvirt` + OVMF (UEFI Q35) | Debian 13 (`trixie`) |
+| Network isolation | `nftables` (`table inet maus_guard`) + `systemd` timers | Debian 13 |
+| Guest OS | Debian 13 `genericcloud` (`cloud-init` NoCloud) + `cryptsetup` LUKS2 | Pinned build + SHA-512 |
+| Containers | Rootless Podman + Quadlet + `podman-remote` | Podman `5.4.x` / `podman-remote` `5.8.3` |
+| HTTPS proxy | Caddy (`tls internal` / Tailscale Serve) | Caddy `2.6.x` |
+| Backups & CLI | Restic (SSH pull-only) + Bash / Python 3 (`mausctl`) | Debian 13 + Python `3.13` |
 
 ---
 
-## Requisitos previos
+## Prerequisites
 
-- **Servidor físico**: Debian GNU/Linux 13 (`trixie`), arquitectura `x86_64`, usuario no root con `sudo`.
-- **Hardware**: CPU con virtualización habilitada (`/dev/kvm`), mínimo 2 núcleos lógicos (4 recomendados).
-- **Memoria disponible**: mínimo `4096 MiB` libres (`MemAvailable`) para alojar la VM de `3584 MiB` sin afectar al anfitrión.
-- **Disco**: mínimo `90 GiB` libres en `/var/lib` (discos QCOW2 dinámicos de 30 GiB + 50 GiB + caché/backups).
-- **Red**: subred virtual libre (por defecto `192.168.247.0/24`) sin conflicto con LAN o VPN.
+- **Physical server**: Debian GNU/Linux 13 (`trixie`), `x86_64`, non-root user with `sudo`.
+- **Hardware**: CPU with hardware virtualization (`/dev/kvm` available), minimum 2 logical cores (4 recommended).
+- **Memory**: Minimum `4096 MiB` available RAM (`MemAvailable`) to run the `3584 MiB` VM safely alongside host services.
+- **Storage**: Minimum `90 GiB` free in `/var/lib` (thin 30 GiB OS + 50 GiB data disks plus image cache and backups).
+- **Networking**: Non-overlapping virtual IPv4 `/24` subnet (default `192.168.247.0/24`).
 
 ---
 
-## Inicio rápido (Quick Start)
+## Quick Start
 
 ```bash
-git clone https://github.com/TU_USUARIO/maus-homeserver.git
+git clone https://github.com/YOUR_USER/maus-homeserver.git
 cd maus-homeserver
 chmod 700 .
 ./install.sh --check
@@ -55,158 +57,159 @@ chmod 700 .
 ./install.sh --apply
 ```
 
-Tras completar la instalación:
+Once complete:
 
 ```bash
-mausctl doctor   # Verifica 0 problemas críticos
-mausctl pair     # Genera código/QR de emparejamiento web
+mausctl doctor   # Verify 0 critical issues
+mausctl pair     # Generate web/app pairing code & QR
 ```
 
 ---
 
-## Instalación paso a paso, actualización y desinstalación
+## Step-by-Step Installation, Updates, and Uninstall
 
-### 1. Instalación personalizada
+### 1. Custom Installation Options
 
 ```bash
-# Opción A: Modo predeterminado (túnel SSH + Caddy TLS interno)
+# Option A: Default mode (SSH tunnel + Caddy internal TLS)
 ./install.sh --apply
 
-# Opción B: Archivo de configuración propio (ver docs/configuracion.md)
-cp config/maus-homeserver.conf.example /tmp/mi-maus.conf
-./install.sh --apply --config /tmp/mi-maus.conf
+# Option B: Custom configuration file (see docs/configuracion.md)
+cp config/maus-homeserver.conf.example /tmp/my-maus.conf
+./install.sh --apply --config /tmp/my-maus.conf
 
-# Opción C: Cifrado strict (frase de paso manual tras cada reinicio con mausctl unlock)
+# Option C: Strict LUKS2 profile (manual passphrase via `mausctl unlock` on each reboot)
 ./install.sh --apply --profile strict
 
-# Opción D: Tailscale Serve en el anfitrión (con MagicDNS + HTTPS Certificates activos)
-./install.sh --apply --access tailscale --tailscale-fqdn servidor.tailnet.ts.net
+# Option D: Host Tailscale Serve (requires MagicDNS + HTTPS Certificates enabled)
+./install.sh --apply --access tailscale --tailscale-fqdn server.tailnet.ts.net
 ```
 
-Si la instalación se interrumpe (`Ctrl+C`, corte SSH), vuelve a ejecutar `./install.sh --apply` o `/usr/local/libexec/maus-homeserver/resume.sh` para reanudar exactamente desde la fase pendiente sin regenerar claves ni formatear `data.qcow2`.
+If interrupted (`Ctrl+C`, dropped SSH session), re-run `./install.sh --apply` or `/usr/local/libexec/maus-homeserver/resume.sh` to resume from the last incomplete phase without regenerating SSH keys or formatting `data.qcow2`.
 
-### 2. Acceso privado HTTPS
+### 2. Private HTTPS Access
 
-- **Túnel SSH (predeterminado)**: exporta la CA pública (`mausctl cert-export maus-ca.crt`), verifica su huella SHA-256 en consola e inicia el túnel desde tu ordenador cliente con `./scripts/connect.sh usuario@servidor.example`; abre `https://localhost:8443` ([docs/https.md](docs/https.md)).
-- **Tailscale Serve**: habilita HTTPS Certificates en tu tailnet, ejecuta `mausctl tailscale apply` si no lo hiciste durante la instalación, y abre `https://servidor.tailnet.ts.net` ([docs/tailscale.md](docs/tailscale.md)).
+- **SSH tunnel (default)**: Export Caddy's public CA (`mausctl cert-export maus-ca.crt`), verify its SHA-256 fingerprint on console, open the tunnel from your client PC via `./scripts/connect.sh user@server.example`, and visit `https://localhost:8443` ([docs/https.md](docs/https.md)).
+- **Tailscale Serve**: Enable MagicDNS and HTTPS Certificates in your tailnet, run `mausctl tailscale apply` if not configured at install time, and visit `https://server.tailnet.ts.net` ([docs/tailscale.md](docs/tailscale.md)).
 
-### 3. Actualización y desinstalación
+### 3. Updating and Uninstalling
 
 ```bash
-# Actualizar scripts del instalador conservando VM, datos y backups
+# Refresh host installer scripts without touching VM, data disk, or backups
 git pull --ff-only
 ./install.sh --apply
 
-# Actualizar OpenMausBot manualmente o consultar estado/rollback
+# Manage OpenMausBot updates inside the VM
 mausctl update check
 mausctl update now
 mausctl update rollback
 
-# Simular y desinstalar conservando data.qcow2 y backups (predeterminado)
+# Dry-run and safe uninstall keeping data.qcow2 and Restic backups (default)
 ./uninstall.sh --plan
 ./uninstall.sh --keep-data
 
-# Borrado total irreversible (requiere confirmación explícita)
+# Irreversible full purge (requires explicit confirmation)
 ./uninstall.sh --purge-data
 ```
 
 ---
 
-## Ejecución en desarrollo y producción
+## Development vs. Production Execution
 
-| Entorno | Cómo se ejecuta | Alcance |
+| Environment | How it runs | Scope |
 |---|---|---|
-| **Producción** | `./install.sh --apply` instala archivos en rutas FHS (`/usr/local/bin/mausctl`, `/usr/local/libexec/maus-homeserver`, `/etc/maus-homeserver`, `/var/lib/...`). Una vez instalado funciona sin depender del checkout Git. | VM real KVM/QEMU + systemd |
-| **Desarrollo / Pruebas** | `bash tests/run_all.sh` o `python3 -m unittest discover -s tests -v`. Utiliza `MAUS_ROOT_PREFIX` en `/tmp` para probar instalador, desinstalador, renderizador y backups sin privilegios, más `tests/test_kvm_boot.sh` si existe `/dev/kvm`. | Sandbox aislado + KVM opcional |
+| **Production** | `./install.sh --apply` deploys scripts and configs into system FHS paths (`/usr/local/bin/mausctl`, `/usr/local/libexec/maus-homeserver`, `/etc/maus-homeserver`, `/var/lib/...`). Installed operations do not depend on the Git checkout. | Real KVM/QEMU VM + `systemd` |
+| **Development / Testing** | `bash tests/run_all.sh` or `python3 -m unittest discover -s tests -v`. Uses `MAUS_ROOT_PREFIX` in `/tmp` to test installer, uninstaller, renderer, and backups unprivileged, plus `tests/test_kvm_boot.sh` when `/dev/kvm` is present. | Isolated sandbox + optional KVM |
 
 ---
 
-## Comandos disponibles (`mausctl`)
+## CLI Commands (`mausctl`)
 
-| Comando | Descripción |
+| Command | Description |
 |---|---|
-| `mausctl status` | Estado de VM, firewall, discos, RAM, Podman, salud y certificado |
-| `mausctl doctor` | Diagnóstico completo con acciones concretas de reparación |
-| `mausctl start` \| `stop [--force]` \| `restart` | Ciclo de vida fail-closed de la VM (`inet maus_guard` antes de arrancar) |
-| `mausctl console` \| `guest [comando...]` | Consola serie de la VM (`Ctrl+]`) o shell administrativa SSH (`mausadmin`) |
-| `mausctl pair [--phone\|--label NOMBRE]` | Genera código/QR de emparejamiento de OpenMausBot |
-| `mausctl unlock` | Desbloquea `data.qcow2` en perfil `strict` y levanta servicios |
-| `mausctl cert-export [archivo.crt]` | Exporta únicamente el certificado público de la CA interna de Caddy |
-| `mausctl connect usuario@servidor` | Abre túnel SSH desde el ordenador cliente |
-| `mausctl tailscale [apply\|status\|off]` | Gestiona Tailscale Serve en el anfitrión |
-| `mausctl update [now\|check\|rollback\|logs\|pause\|enable]` | Control del actualizador seguro de OpenMausBot |
-| `mausctl backup [--init\|--now\|--verify\|--list]` | Copias de seguridad cifradas Restic pull-only |
-| `mausctl restore [--snapshot ID] [--check] [--yes]` | Verificación y restauración controlada desde Restic |
-| `mausctl desktop-tools CONTENEDOR [PERFIL]` | Instala perfil de apps (`basic`, `office`, `dev`, `multimedia`, `recommended`) |
-| `mausctl diag-export [salida.tar.gz]` | Exporta diagnóstico sanitizado sin secretos ni chats |
-| `mausctl uninstall [opciones]` | Ejecuta el desinstalador seguro guiado por manifiesto |
+| `mausctl status` | Host, VM, firewall, disk, RAM, Podman, `/api/health`, and CA cert status |
+| `mausctl doctor` | Full health diagnostics with actionable remediation commands |
+| `mausctl start` \| `stop [--force]` \| `restart` | Fail-closed VM lifecycle (`inet maus_guard` enforced before start) |
+| `mausctl console` \| `guest [command...]` | Attach to serial console (`Ctrl+]`) or run admin commands via SSH |
+| `mausctl pair [--phone\|--label NAME]` | Generate OpenMausBot pairing code and QR |
+| `mausctl unlock` | Unlock LUKS2 data disk (`strict` profile) and start services |
+| `mausctl cert-export [file.crt]` | Export Caddy's public root CA certificate only |
+| `mausctl connect user@server` | Open client-side SSH tunnel |
+| `mausctl tailscale [apply\|status\|off]` | Manage Tailscale Serve on the host |
+| `mausctl update [now\|check\|rollback\|logs\|pause\|enable]` | Control guarded OpenMausBot image updates |
+| `mausctl backup [--init\|--now\|--verify\|--list]` | Manage encrypted pull-only Restic backups |
+| `mausctl restore [--snapshot ID] [--check] [--yes]` | Verify and restore data from Restic |
+| `mausctl desktop-tools CONTAINER [PROFILE]` | Install utility packages inside a `cua` desktop container |
+| `mausctl diag-export [output.tar.gz]` | Export sanitized diagnostics without secrets, IPs, emails, or `*.ts.net` |
+| `mausctl uninstall [options]` | Run the manifest-driven safe uninstaller |
 
 ---
 
-## Configuración y ejemplos prácticos
+## Configuration and Practical Examples
 
-La configuración se gestiona mediante archivos `CLAVE=VALOR` derivados de [config/maus-homeserver.conf.example](config/maus-homeserver.conf.example) (sin archivos `.env` con `eval`). La descripción de las **46 claves**, variables de entorno, puertos y rutas está en [docs/configuracion.md](docs/configuracion.md).
+Configuration uses strict `KEY=VALUE` files derived from [config/maus-homeserver.conf.example](config/maus-homeserver.conf.example) (no `.env` with `eval`). All **46 keys**, environment overrides, ports, and FHS paths are documented in [docs/configuracion.md](docs/configuracion.md).
 
 ```bash
-# Ejemplo 1: Verificar salud completa y generar primer backup cifrado
+# Example 1: Verify health and create your first encrypted Restic backup
 mausctl doctor
 mausctl backup
 mausctl backup --list
 
-# Ejemplo 2: Instalar utilidades multimedia y de oficina en un escritorio activo
+# Example 2: Install office and multimedia utilities inside an active desktop container
 mausctl status
-mausctl desktop-tools cua-mi-bot recommended
+mausctl desktop-tools cua-my-bot recommended
 
-# Ejemplo 3: Exportar paquete de diagnóstico para pedir soporte sin filtrar datos
+# Example 3: Export a sanitized diagnostic archive for troubleshooting
 mausctl diag-export /tmp/maus-diag.tar.gz
 ```
 
 ---
 
-## Estructura del repositorio
+## Repository Structure
 
 ```text
 maus-homeserver/
-├── install.sh / uninstall.sh      # Instalador y desinstalador idempotentes en anfitrión
-├── config/                        # Configuración ejemplo, unidades systemd, network.xml y maus-guard.nft
-├── templates/                     # Plantillas {{VAR}} (Caddyfile, nftables, libvirt, backup timer)
-├── scripts/                       # Scripts de ciclo VM, invitado, backup/restore, Tailscale y mausctl
-│   └── lib/                       # Librerías comunes (common.sh, config.sh, state.py, render.py)
-├── tests/                         # Suite estática, seguridad, unitarias, E2E en /tmp y KVM real
-├── docs/                          # Guías detalladas y Registros de Decisiones (docs/adr/)
-├── ARCHITECTURE.md                # Arquitectura técnica completa con 7 diagramas Mermaid
-├── BACKLOG.md / ROADMAP.md        # Inventario, deuda técnica, backlog priorizado y hoja de ruta
-└── CONTRIBUTING.md / SECURITY.md  # Reglas de contribución, reporte de vulnerabilidades y CHANGELOG.md
+├── install.sh / uninstall.sh      # Idempotent host installer and manifest uninstaller
+├── config/                        # Example config, systemd units, network.xml, maus-guard.nft
+├── templates/                     # {{VAR}} templates (Caddyfile, nftables, libvirt, backup timer)
+├── scripts/                       # Host lifecycle, guest provisioning, backup/restore, mausctl
+│   └── lib/                       # Shared libraries (common.sh, config.sh, state.py, render.py)
+├── tests/                         # Static security, unit, mocked E2E, and real KVM/UEFI tests
+├── docs/                          # English guides, ADRs (docs/adr/), and Spanish mirror (docs/es/)
+├── ARCHITECTURE.md                # Full technical architecture with 7 Mermaid diagrams
+├── BACKLOG.md / ROADMAP.md        # Feature inventory, technical debt, prioritized backlog & roadmap
+├── README.es.md                   # Complete Spanish README linking to docs/es/
+└── CONTRIBUTING.md / SECURITY.md  # Contribution guide, security policy, and CHANGELOG.md
 ```
 
 ---
 
-## Resolución de problemas frecuentes
+## Troubleshooting Quick Reference
 
-| Síntoma | Causa más probable | Solución rápida |
+| Symptom | Likely Cause | Fix |
 |---|---|---|
-| `OpenMausBot` OK pero `mausctl pair` muestra `Reach ✗ ...` | Normal en la VM porque `inet maus_guard` la aísla del tailnet | Asegúrate de que `mausctl tailscale apply` o el túnel SSH estén activos y abre el enlace desde tu cliente |
-| Error `Certificados HTTPS deshabilitados en esta tailnet` | HTTPS Certificates apagado en el panel DNS de Tailscale | Activa MagicDNS y HTTPS Certificates en `login.tailscale.com/admin/dns` y repite `mausctl tailscale apply` |
-| `mausctl doctor` muestra `[FAIL] Disco de datos NO montado` | Perfil `strict` tras reinicio de la VM | Ejecuta `mausctl unlock` e introduce tu frase de paso LUKS2 |
-| `mausctl doctor` pide contraseña o marca `[FAIL]` sin TTY | Caché de `sudo` expirada en terminal no interactiva | Ejecuta `mausctl doctor` en sesión interactiva tras validar `sudo -v` |
-| `preflight.sh` falla por conflicto de rutas IPv4 | Subred `192.168.247.0/24` ocupada por LAN o VPN | Define otra subred `/24` (`VM_SUBNET`, `VM_GATEWAY`, `VM_IP`, `VM_DHCP_*`) en tu `--config` |
+| OpenMausBot healthy, but `mausctl pair` shows `Reach ✗` | Expected inside the VM because `inet maus_guard` isolates it from tailnet/LAN | Ensure `mausctl tailscale apply` or SSH tunnel is active on host and open the URL from your client |
+| `tailscale apply` reports HTTPS certificates disabled | MagicDNS or HTTPS Certificates disabled in Tailscale admin | Enable both at `https://login.tailscale.com/admin/dns` and re-run `mausctl tailscale apply` |
+| `mausctl doctor` shows data disk NOT mounted | `strict` encryption profile after VM reboot | Run `mausctl unlock` and enter your LUKS2 passphrase |
+| `mausctl doctor` reports `[FAIL]` without TTY | Cached `sudo` credentials expired in non-interactive shell | Refresh `sudo -v` in an interactive terminal and re-run `mausctl doctor` |
+| `preflight.sh` reports IPv4 route conflict | Default `192.168.247.0/24` already in use by LAN/VPN | Override `VM_SUBNET`, `VM_GATEWAY`, `VM_IP`, and `VM_DHCP_*` in your `--config` file |
 
-Más escenarios y diagnóstico por consola serie en [docs/resolucion-problemas.md](docs/resolucion-problemas.md).
-
----
-
-## Limitaciones conocidas
-
-- `inet maus_guard` bloquea LAN, host, VPN y rangos reservados, pero permite salida a Internet público y no protege frente a un compromiso de `root` o del kernel del anfitrión.
-- `VM_NAME` debe mantenerse como `maus` mientras los scripts invitados validen el hostname corto (`MHS-001` en [BACKLOG.md](BACKLOG.md)).
-- Los backups locales en `BACKUP_REPO` requieren copia externa hacia otro disco o NAS para sobrevivir a un fallo físico del SSD del anfitrión.
+See [docs/resolucion-problemas.md](docs/resolucion-problemas.md) for serial console debugging and recovery procedures.
 
 ---
 
-## Documentación completa
+## Known Limitations
 
-- **Arquitectura y decisiones**: [ARCHITECTURE.md](ARCHITECTURE.md) · [docs/adr/README.md](docs/adr/README.md) · [docs/arquitectura.md](docs/arquitectura.md) · [docs/decisiones-tecnicas.md](docs/decisiones-tecnicas.md)
-- **Instalación y configuración**: [docs/instalacion.md](docs/instalacion.md) · [docs/configuracion.md](docs/configuracion.md) · [docs/administracion.md](docs/administracion.md) · [docs/migracion.md](docs/migracion.md) · [docs/desinstalacion.md](docs/desinstalacion.md)
-- **Seguridad y red**: [docs/seguridad.md](docs/seguridad.md) · [docs/modelo-amenazas.md](docs/modelo-amenazas.md) · [docs/redes.md](docs/redes.md) · [docs/https.md](docs/https.md) · [docs/tailscale.md](docs/tailscale.md)
-- **Datos, mantenimiento y soporte**: [docs/almacenamiento.md](docs/almacenamiento.md) · [docs/cifrado.md](docs/cifrado.md) · [docs/copias-seguridad.md](docs/copias-seguridad.md) · [docs/restauracion.md](docs/restauracion.md) · [docs/actualizaciones.md](docs/actualizaciones.md) · [docs/escritorios.md](docs/escritorios.md) · [docs/resolucion-problemas.md](docs/resolucion-problemas.md)
-- **Calidad, desarrollo y planificación**: [docs/pruebas.md](docs/pruebas.md) · [docs/desarrollo.md](docs/desarrollo.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [BACKLOG.md](BACKLOG.md) · [ROADMAP.md](ROADMAP.md) · [CHANGELOG.md](CHANGELOG.md) · [SECURITY.md](SECURITY.md)
+- `inet maus_guard` blocks LAN, host, VPN, and reserved ranges, while allowing public Internet egress and not defending against host `root` or kernel compromise.
+- `VM_NAME` must remain `maus` until guest hostname assertions are parameterized (`MHS-001` in [BACKLOG.md](BACKLOG.md)).
+- Default local `BACKUP_REPO` lives on the host filesystem; copy `/var/lib/maus-homeserver/backups/restic` periodically to an external drive or NAS for hardware failure resilience.
+
+---
+
+## Documentation Index
+
+- **Architecture & Decisions**: [ARCHITECTURE.md](ARCHITECTURE.md) · [docs/adr/README.md](docs/adr/README.md) · [docs/arquitectura.md](docs/arquitectura.md) · [docs/decisiones-tecnicas.md](docs/decisiones-tecnicas.md)
+- **Installation & Operations**: [docs/instalacion.md](docs/instalacion.md) · [docs/configuracion.md](docs/configuracion.md) · [docs/administracion.md](docs/administracion.md) · [docs/migracion.md](docs/migracion.md) · [docs/desinstalacion.md](docs/desinstalacion.md)
+- **Security & Networking**: [docs/seguridad.md](docs/seguridad.md) · [docs/modelo-amenazas.md](docs/modelo-amenazas.md) · [docs/redes.md](docs/redes.md) · [docs/https.md](docs/https.md) · [docs/tailscale.md](docs/tailscale.md)
+- **Data, Maintenance & Support**: [docs/almacenamiento.md](docs/almacenamiento.md) · [docs/cifrado.md](docs/cifrado.md) · [docs/copias-seguridad.md](docs/copias-seguridad.md) · [docs/restauracion.md](docs/restauracion.md) · [docs/actualizaciones.md](docs/actualizaciones.md) · [docs/escritorios.md](docs/escritorios.md) · [docs/resolucion-problemas.md](docs/resolucion-problemas.md)
+- **Testing, Planning & Spanish Docs**: [docs/pruebas.md](docs/pruebas.md) · [docs/desarrollo.md](docs/desarrollo.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [BACKLOG.md](BACKLOG.md) · [ROADMAP.md](ROADMAP.md) · [CHANGELOG.md](CHANGELOG.md) · [SECURITY.md](SECURITY.md) · [Documentación en Español](README.es.md)

@@ -1,36 +1,33 @@
-# ADR-0005: Caddy único en loopback dentro de la VM con modos SSH y Tailscale Serve
+# ADR-0005: Single Loopback Caddy Proxy Inside the VM for SSH Tunnel and Tailscale Serve
 
-- **Estado**: Aceptado
-- **Fecha**: 2026-12-12
+- **Status**: Accepted
+- **Date**: 2026-12-12
 
-## Contexto
+## Context
 
-Exponer OpenMausBot directamente en `0.0.0.0:8799` dentro de la VM o en interfaces LAN del anfitrión rompería el requisito de privacidad y haría que OpenMausBot considerase locales ciertas peticiones no autenticadas. Se requiere cifrado TLS extremo a extremo, soporte para WebSockets/SSE sin buffering, bloqueo por defecto de webhooks y compatibilidad tanto con túneles SSH como con **Tailscale Serve** del anfitrión.
+Binding OpenMausBot on `0.0.0.0:8799` or host LAN interfaces would bypass privacy requirements and risk treating remote requests as unauthenticated loopback sessions. The deployment needs TLS encryption, unbuffered WebSockets/SSE, default-blocked webhooks, and support for both SSH tunnels and host **Tailscale Serve**.
 
-Adicionalmente, durante las pruebas reales en servidor físico con Tailscale Serve se detectó que definir `http://127.0.0.1:8080` en el `Caddyfile` restringía el listener únicamente a `Host: 127.0.0.1`, devolviendo un `200 OK` vacío ante peticiones reenviadas por Tailscale Serve con `Host: <TAILSCALE_FQDN>`. Y con `admin off`, systemd `reload caddy` falla al intentar contactar `localhost:2019`.
+Live testing on Debian 13 also uncovered two Caddy behaviors: writing `http://127.0.0.1:8080` restricted matching to `Host: 127.0.0.1` (returning empty `200 OK` responses to Tailscale Serve's `Host: <TAILSCALE_FQDN>`), and `admin off` makes `systemctl reload caddy` fail on `:2019`.
 
-## Decisión
+## Decision
 
-1. Ejecutar un **único** servidor Caddy en loopback dentro de la VM (`bind 127.0.0.1`) con `admin off` y dos bloques opcionales:
-   - `https://localhost:8443` (`tls internal` TLS 1.2/1.3) para acceso por túnel SSH (`tunnel.sh` / `connect.sh`).
-   - `:8080` + `bind 127.0.0.1` + matcher `@allowed_host host <TAILSCALE_FQDN>` cuando `ACCESS_MODE=tailscale` (devuelve `421 Misdirected Request` a cualquier otro `Host`), alcanzable únicamente mediante el túnel loopback del anfitrión (`maus-tunnel.service` en `127.0.0.1:18799`) servido por `tailscale serve --bg http://127.0.0.1:18799`.
-2. Inyectar siempre `header_up X-Forwarded-Proto https` y deshabilitar compresión intermedia (`-Accept-Encoding`) y buffering (`flush_interval -1`).
-3. Bloquear `/hooks/*` con `404` salvo `ENABLE_WEBHOOKS=1`, y no habilitar jamás Tailscale Funnel.
-4. Usar `systemctl restart caddy` en todos los scripts que actualizan o reinician Caddy.
+1. Run a **single** Caddy instance bound strictly to loopback inside the VM (`bind 127.0.0.1`) with `admin off` and two endpoints:
+   - `https://localhost:8443` (`tls internal` TLS 1.2/1.3) for SSH tunnel mode (`tunnel.sh` / `connect.sh`).
+   - `:8080` + `bind 127.0.0.1` + `@allowed_host host <TAILSCALE_FQDN>` when `ACCESS_MODE=tailscale` (returning `421 Misdirected Request` for any other `Host`), reachable via `maus-tunnel.service` on host `127.0.0.1:18799` fronted by `tailscale serve --bg http://127.0.0.1:18799`.
+2. Always inject `X-Forwarded-Proto: https` and disable buffering (`flush_interval -1`) and upstream `Accept-Encoding`.
+3. Return `404` on `/hooks/*` unless `ENABLE_WEBHOOKS=1`, and never enable Tailscale Funnel.
+4. Always use `systemctl restart caddy` after `caddy validate`.
 
-## Alternativas evaluadas
+## Alternatives Considered
 
-- **Doble Caddy (anfitrión + VM)**: duplica configuración TLS, certificados y superficie de ataque en el anfitrión.
-- **Reenvío `iptables` DNAT hacia la VM**: evita la abstracción explícita en loopback y exige reglas adicionales de encaminamiento.
+- **Dual Caddy proxies (host + guest)**: duplicates TLS/header state and widens host attack surface.
+- **`iptables` DNAT forwarding into the VM**: bypasses explicit loopback-only socket boundaries.
 
-## Consecuencias
+## Consequences
 
-- Cero puertos HTTP/HTTPS abiertos en la LAN del servidor físico.
-- Tailscale Serve provee TLS válido para navegadores/móviles dentro del tailnet sin modificar el aislamiento de la VM.
+- Zero HTTP/HTTPS ports exposed on host LAN interfaces.
+- Tailscale Serve provides trusted TLS certificates within the private tailnet without relaxing VM network isolation.
 
-## Referencias
+## References
 
-- [templates/Caddyfile.tmpl](../../templates/Caddyfile.tmpl)
-- [scripts/lib/render.py](../../scripts/lib/render.py)
-- [scripts/tailscale-setup.sh](../../scripts/tailscale-setup.sh)
-- [docs/https.md](../https.md) · [docs/tailscale.md](../tailscale.md)
+- [templates/Caddyfile.tmpl](../../templates/Caddyfile.tmpl) · [scripts/lib/render.py](../../scripts/lib/render.py) · [scripts/tailscale-setup.sh](../../scripts/tailscale-setup.sh)

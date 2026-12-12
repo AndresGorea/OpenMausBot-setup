@@ -1,39 +1,41 @@
-# Resolución de problemas
+> **Language / Idioma:** **English** | [Español](es/resolucion-problemas.md)
 
-## 1. Diagnóstico rápido
+# Troubleshooting
 
-Ejecuta siempre primero:
+## 1. Quick Diagnostics
+
+Always start with:
 
 ```bash
 mausctl doctor
 ```
 
-Para compartir ayuda sin exponer datos personales ni claves:
+To share sanitized logs without leaking secrets, emails, IPs, or `*.ts.net` names:
 
 ```bash
 mausctl diag-export /tmp/maus-diag.tar.gz
 ```
 
-## 2. Fallos frecuentes y solución
+## 2. Common Issues and Fixes
 
-| Síntoma | Causa habitual | Solución |
+| Symptom | Typical Cause | Resolution |
 |---|---|---|
-| La VM se queda en `Booting 'Debian GNU/Linux'` (versión anterior) | Arranque Legacy SeaBIOS con `-vga none` en `debian-13-genericcloud` | En v2 se usa `--boot uefi` (OVMF) + `--machine q35`. Comprueba `sudo virsh dumpxml maus` que incluye `<loader ... OVMF>` |
-| `mausctl doctor` indica `Disco de datos NO montado` | Perfil `strict` tras reinicio de VM o falta `virtio-MAUS_DATA` | Si usas perfil `strict`, ejecuta `mausctl unlock` e introduce tu frase de paso LUKS2 |
-| `preflight.sh` falla por ruta en conflicto | Otra red LAN/VPN/Docker usa `192.168.247.0/24` | Cambia `VM_SUBNET`, `VM_GATEWAY`, `VM_IP`, `VM_DHCP_*` en un archivo `--config` propio |
-| `OpenMausBot` no responde en `/api/health` | Imagen descargándose por primera vez o error de arranque | Revisa dentro de la VM: `mausctl guest sudo runuser -u omb -- journalctl --user -u openmausbot -n 80` |
-| Error de certificado en navegador por túnel SSH | CA pública de Caddy no importada o regenerada | Exporta `maus-ca.crt` con `mausctl cert-export`, verifica huella SHA-256 en consola e impórtala |
-| Tabla `inet maus_guard` desapareció tras recarga externa | Otro servicio ejecutó `nft flush ruleset` | `maus-guard-watchdog.timer` la restaura automáticamente (o detén/suspende VM). Ejecuta `sudo systemctl restart maus-vm.service` |
-| Fallo en actualización semanal (`in-progress`) | Corte eléctrico o fallo durante actualización | Consulta `mausctl update logs` y ejecuta `mausctl update rollback` |
-| `mausctl pair` muestra `Reach ✗ ... doesn't reach this server` | Comportamiento normal: la VM está aislada del tailnet y LAN por `inet maus_guard` | Verifica que el acceso está activo en el anfitrión (`mausctl tailscale status` o `connect.sh`) y abre el enlace desde tu otro equipo |
-| `tailscale apply` dice `Certificados HTTPS deshabilitados en esta tailnet` | Falta habilitar MagicDNS o HTTPS Certificates en Tailscale | Activa ambos en `https://login.tailscale.com/admin/dns` y repite `mausctl tailscale apply` |
-| `systemctl reload caddy` falla con `connection refused` en `:2019` | `Caddyfile` desactiva `admin off` por seguridad | Valida con `sudo caddy validate --config /etc/caddy/Caddyfile` y usa `sudo systemctl restart caddy` |
-| `mausctl doctor` muestra `[FAIL]` de VM/firewall sin pedir contraseña | Caché de `sudo` caducada en ejecución sin TTY | Valida `sudo -v` y vuelve a ejecutar `mausctl doctor` en sesión interactiva |
-| Reinstalación con `--keep-data` sin clave LUKS de `data.qcow2` previo | Se borró `system.qcow2` (`/etc/maus-keys/data.key`) en perfil `standard` sin respaldo de clave | Restaura el respaldo de `/etc/maus-keys/data.key` o usa `./uninstall.sh --purge-data` si el disco estaba vacío y luego reinstala |
+| VM hangs at `Booting 'Debian GNU/Linux'` (v1 prototype) | Legacy SeaBIOS with `-vga none` on `debian-13-genericcloud` | v2 enforces `--boot uefi` (OVMF) + `--machine q35`. Check `sudo virsh dumpxml maus` contains `<loader ... OVMF>` |
+| `mausctl doctor` shows `Data disk NOT mounted` | `strict` profile after reboot or detached `virtio-MAUS_DATA` | Under `strict`, run `mausctl unlock` and enter your LUKS2 passphrase |
+| `preflight.sh` fails on IPv4 route conflict | Another LAN/VPN/Docker subnet uses `192.168.247.0/24` | Override `VM_SUBNET`, `VM_GATEWAY`, `VM_IP`, and `VM_DHCP_*` in your `--config` file |
+| OpenMausBot does not answer on `/api/health` | First image pull still running or startup error | Check inside VM: `mausctl guest sudo runuser -u omb -- journalctl --user -u openmausbot -n 80` |
+| Browser TLS warning over SSH tunnel | Caddy public CA cert not imported or regenerated | Export `maus-ca.crt` via `mausctl cert-export`, verify SHA-256 fingerprint, and import into browser |
+| `inet maus_guard` disappeared after external firewall reload | External tool ran `nft flush ruleset` | `maus-guard-watchdog.timer` restores it automatically or stops the VM; run `sudo systemctl restart maus-vm.service` |
+| Interrupted weekly update (`in-progress` marker) | Power loss or failure during update | Check `mausctl update logs` and run `mausctl update rollback` |
+| `mausctl pair` shows `Reach ✗ ... doesn't reach this server` | Normal behavior: VM is isolated from tailnet/LAN by `inet maus_guard` | Confirm host edge (`mausctl tailscale status` or SSH tunnel) is active and open the URL from your client |
+| `tailscale apply` reports HTTPS Certificates disabled | MagicDNS or HTTPS Certificates disabled in Tailscale admin | Enable both at `https://login.tailscale.com/admin/dns` and re-run `mausctl tailscale apply` |
+| `systemctl reload caddy` fails with `connection refused` on `:2019` | `Caddyfile` disables `admin off` by design | Validate with `sudo caddy validate --config /etc/caddy/Caddyfile` and run `sudo systemctl restart caddy` |
+| `mausctl doctor` reports VM/firewall `[FAIL]` without prompt | Expired `sudo` cache in non-interactive shell | Refresh `sudo -v` in an interactive shell and re-run `mausctl doctor` |
+| Reinstall `--keep-data` missing keyfile for prior `data.qcow2` | `system.qcow2` (`/etc/maus-keys/data.key`) was removed under `standard` profile without backup | Restore keyfile backup or run `./uninstall.sh --purge-data` if old disk was empty before reinstalling |
 
-## 3. Consola serie de diagnóstico
+## 3. Serial Console Debugging
 
 ```bash
 tail -n 60 /var/log/maus-homeserver/vm-console.log
-mausctl console   # Salir con Ctrl+]
+mausctl console   # Press Ctrl+] to detach
 ```

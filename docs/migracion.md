@@ -1,27 +1,29 @@
-# Migración y ampliación de recursos
+> **Language / Idioma:** **English** | [Español](es/migracion.md)
 
-## 1. Trasladar Maus Home Server a otro servidor físico
+# Migration and Resource Scaling
 
-1. Detén ordenadamente la VM en el servidor origen: `mausctl stop` (verifica `sudo virsh -c qemu:///system domstate maus` -> `shut off`).
-2. Crea un backup Restic previo (`mausctl backup`) y copia fuera del servidor:
+## 1. Moving Maus Home Server to Another Physical Host
+
+1. Gracefully stop the VM on the source server: `mausctl stop` (verify `sudo virsh -c qemu:///system domstate maus` → `shut off`).
+2. Run a fresh Restic backup (`mausctl backup`) and copy off-server:
    - `/var/lib/libvirt/images/maus/data.qcow2`
    - `/etc/maus-homeserver/maus-homeserver.conf`
-   - `/var/lib/maus-homeserver/backups/restic/` y `/var/lib/maus-homeserver/restic-password`
-   - Si usas perfil `standard`: copia protegida de `/etc/maus-keys/data.key` extraída de la VM (o añade temporalmente una frase de paso LUKS antes de migrar).
-3. En el servidor destino Debian 13:
-   - Coloca `data.qcow2` en `/var/lib/libvirt/images/maus/data.qcow2` (`chmod 0600`) **antes** de ejecutar `./install.sh --apply`.
-   - Ejecuta `./install.sh --apply --config tu-config.conf` (o restaura desde Restic tras instalar una VM limpia con `mausctl restore`).
+   - `/var/lib/maus-homeserver/backups/restic/` and `/var/lib/maus-homeserver/restic-password`
+   - Under `standard` encryption: a protected copy of `/etc/maus-keys/data.key` extracted from the VM (or add a temporary LUKS passphrase slot beforehand).
+3. On the destination Debian 13 host:
+   - Place `data.qcow2` at `/var/lib/libvirt/images/maus/data.qcow2` (`chmod 0600`) **before** running `./install.sh --apply`.
+   - Run `./install.sh --apply --config your-config.conf` (or install fresh and restore via `mausctl restore`).
 
-## 2. Ampliar RAM y vCPU de la VM
+## 2. Scaling VM RAM and vCPUs
 
-En servidores de 8 GiB se recomienda mantener **3584 MiB** y **2 vCPU** para no comprometer los servicios del anfitrión. Si amplías RAM física del servidor:
+On 8 GiB hosts, keep **3584 MiB** RAM and **2 vCPUs** to leave safe headroom for host services. On larger hardware:
 
-1. Detén la VM: `mausctl stop`.
-2. Ajusta memoria/vCPU con `virsh`:
+1. Stop the VM: `mausctl stop`.
+2. Resize domain memory/vCPUs via `virsh`:
    ```bash
    sudo virsh -c qemu:///system setmaxmem maus 6144M --config
    sudo virsh -c qemu:///system setmem maus 6144M --config
    sudo virsh -c qemu:///system setvcpus maus 4 --maximum --config
    sudo virsh -c qemu:///system setvcpus maus 4 --config
    ```
-3. Ajusta también `OMB_CONTAINER_MEMORY_MAX` en `/var/lib/maus-data/` o `localVm.memoryGb` en `config.json` dentro de la VM si procede, y arranca con `mausctl start`.
+3. Optionally adjust `OMB_CONTAINER_MEMORY_MAX` or `localVm.memoryGb` inside the VM and start with `mausctl start`.

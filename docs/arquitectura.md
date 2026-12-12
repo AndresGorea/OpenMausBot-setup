@@ -1,48 +1,48 @@
-# Arquitectura del sistema
+> **Language / Idioma:** **English** | [Español](es/arquitectura.md)
 
-## Visión general
+# System Architecture Overview
 
-Maus Home Server separa de manera estricta el **anfitrión físico compartido** (que ejecuta exclusivamente virtualización, aislamiento de red, ciclo de vida de la VM y copias cifradas pull-only) del **entorno aislado del asistente** dentro de la VM Debian 13.
+## High-Level View
+
+Maus Home Server enforces strict separation between the **shared physical host** (running only virtualization, network isolation, VM lifecycle, and pull-only encrypted backups) and the **isolated assistant environment** inside the Debian 13 virtual machine.
 
 ```mermaid
 flowchart LR
-    subgraph Host["Servidor físico Debian 13 (anfitrión)"]
+    subgraph Host["Physical Debian 13 Host"]
         Sysd["systemd: maus-vm + watchdog + backup + tunnel"]
-        NFT["nftables: tabla inet maus_guard"]
+        NFT["nftables: table inet maus_guard"]
         Libvirt["libvirt / QEMU-KVM (UEFI OVMF + Q35)"]
-        Restic["Restic (pull cifrado sobre SSH)"]
-        TS["Tailscale Serve opcional (127.0.0.1:18799)"]
+        Restic["Restic (encrypted pull over SSH)"]
+        TS["Optional Tailscale Serve (127.0.0.1:18799)"]
     end
 
-    subgraph Guest["Máquina virtual Debian 13 (maus · 192.168.247.10)"]
-        SysDisk["system.qcow2 (30 GiB · SO y servicios)"]
+    subgraph Guest["Debian 13 VM (maus · 192.168.247.10)"]
+        SysDisk["system.qcow2 (30 GiB · OS & services)"]
         DataDisk["data.qcow2 (50 GiB · LUKS2 + ext4 /var/lib/maus-data)"]
-        Caddy["Caddy TLS único (127.0.0.1:8443 / 8080)"]
-        Podman["Podman rootless Quadlet (usuario omb sin sudo)"]
+        Caddy["Single Caddy TLS (127.0.0.1:8443 / :8080)"]
+        Podman["Rootless Podman Quadlet (user omb, no sudo)"]
         OMB["OpenMausBot (127.0.0.1:8799)"]
-        Desk["Escritorio privado XFCE (2 GiB / 2 vCPU)"]
+        Desk["Private XFCE Desktop (2 GiB / 2 vCPU)"]
     end
 
     Sysd --> NFT
     Sysd --> Libvirt
     Libvirt --> Guest
     Restic -->|"SSH mausadmin (pull)"| DataDisk
-    TS -->|"Túnel loopback SSH"| Caddy
+    TS -->|"Loopback SSH tunnel"| Caddy
     Caddy -->|"X-Forwarded-For + Proto"| OMB
     OMB -->|"podman.socket"| Desk
     OMB --> DataDisk
 ```
 
-## Qué se ejecuta en el anfitrión vs. dentro de la VM
+## Host vs. Guest Execution Layers
 
-| Capa | Componentes | Privilegios y ubicación |
+| Layer | Components | Privileges & Location |
 |---|---|---|
-| **Anfitrión** | `qemu-system-x86_64`, `libvirtd`, `nftables` (`inet maus_guard`), `maus-vm.service`, `maus-guard-watchdog.timer`, `maus-backup.timer`, `mausctl`, `restic` | `/etc/maus-homeserver/`, `/var/lib/maus-homeserver/`, `/usr/local/libexec/maus-homeserver/`, `/var/lib/libvirt/images/maus/` |
-| **Invitado (VM)** | Kernel Debian 13 cloud, `cryptsetup` LUKS2, `caddy`, `unattended-upgrades`, `maus-update.timer` | Root dentro de la VM (`mausadmin`, separado de `omb`) |
-| **Contenedores** | `openmausbot` (digest fijado `ghcr.io/milind-soni/openmausbot@sha256:...`), escritorios `trycua/xfce-cua` | Usuario sin privilegios `omb` (`Podman` rootless, sin `sudo`) |
+| **Host** | `qemu-system-x86_64`, `libvirtd`, `nftables` (`inet maus_guard`), `maus-vm.service`, `maus-guard-watchdog.timer`, `maus-backup.timer`, `mausctl`, `restic` | `/etc/maus-homeserver/`, `/var/lib/maus-homeserver/`, `/usr/local/libexec/maus-homeserver/`, `/var/lib/libvirt/images/maus/` |
+| **Guest (VM)** | Debian 13 cloud kernel, `cryptsetup` LUKS2, `caddy`, `unattended-upgrades`, `maus-update.timer` | Root inside VM (`mausadmin`, separated from `omb`) |
+| **Containers** | `openmausbot` (digest-pinned `ghcr.io/milind-soni/openmausbot@sha256:...`), `trycua/xfce-cua` desktops | Unprivileged user `omb` (rootless Podman, no `sudo`) |
 
-## Diferencia entre repositorio e infraestructura instalada
+## Extended Technical Reference
 
-## Referencia técnica ampliada
-
-Para consultar los 7 diagramas Mermaid completos (componentes, máquina de estados, secuencia HTTPS/backup, flujo de datos, despliegue físico y modelo de persistencia), contratos CLI/HTTP y dependencias fijadas, revisa [ARCHITECTURE.md](../ARCHITECTURE.md) y los [Registros de Decisiones de Arquitectura (ADR)](adr/README.md).
+For all 7 Mermaid diagrams (components, 15-phase installation state machine, HTTPS/backup sequences, data flow, physical deployment, and persistence ER model), internal CLI/HTTP contracts, and pinned dependencies, see [ARCHITECTURE.md](../ARCHITECTURE.md) and [Architecture Decision Records (ADR)](adr/README.md).

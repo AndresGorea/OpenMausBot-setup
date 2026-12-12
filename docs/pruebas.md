@@ -1,72 +1,74 @@
-# Pruebas automatizadas y validación en servidor real
+> **Language / Idioma:** **English** | [Español](es/pruebas.md)
 
-## 1. Cómo ejecutar las pruebas
+# Automated Testing & Real-Hardware Validation Plan
+
+## 1. Running Tests
 
 ```bash
-# Suite completa (estáticas, unitarias, E2E simuladas y KVM real si /dev/kvm está disponible)
+# Full suite (static security, unit tests, mocked E2E, and real KVM/UEFI if /dev/kvm exists)
 bash tests/run_all.sh
 
-# Solo pruebas Python (sin KVM)
+# Python suite only
 python3 -m unittest discover -s tests -v
 
-# Compilación sintáctica de módulos y pruebas Python
+# Python bytecode syntax compilation
 python3 -m py_compile scripts/lib/*.py scripts/release-select.py tests/*.py
 
-# Auditoría estática de secretos/PII y enlaces Markdown
+# Static security, PII/secret, and Markdown link audit
 python3 tests/test_static_security.py
 
-# Prueba real de arranque UEFI, cloud-init y persistencia/bloqueo de data.qcow2 en KVM/QEMU
+# Real KVM UEFI boot, cloud-init, and data.qcow2 persistence tests
 bash tests/test_kvm_boot.sh
 ```
 
 ---
 
-## 2. Matriz de pruebas disponibles
+## 2. Test Suite Matrix
 
-| Suite | Qué verifica | Entorno requerido |
+| Suite | What It Verifies | Requirements |
 |---|---|---|
-| `tests/test_static_security.py` | `bash -n`, `shellcheck` (si está instalado), `xmllint`, `nft -c -f` en `userns`, unidades systemd, ejemplo de config, enlaces Markdown relativos válidos y escáner anti-PII/secretos/binarios | Estándar (sin privilegios ni KVM) |
-| `tests/test_release.py` | Selección de releases estables, espera de 48h, `fast-track`, exclusión prerelease/draft, sin downgrade | Python 3 |
-| `tests/test_state_manifest.py` | Máquina de estados persistente atómica (`state.json`), fases de reanudación y `manifest.json` | Python 3 |
-| `tests/test_render_config.py` | Validación estricta de `maus-homeserver.conf`, sincronización plantilla↔config por defecto (`nft`, XML, timer), `Caddyfile` (`ssh` y `tailscale`) y `cloud-init` | Python 3 / Bash |
-| `tests/test_installer_e2e.py` | `install.sh --check/--plan/--apply`, colisiones, bloqueo `flock`, reanudación tras interrupción, preservación de `data.qcow2`, `uninstall.sh --plan/--keep-data/--purge-data/--remove-packages` y reinstalación | Bash + Python 3 (en `/tmp`) |
-| `tests/test_updater_backup.py` | Escenarios de actualización (escritorio activo, falta espacio, digest inválido, cambio a `root` rechazado, fallo de salud + rollback) y ciclo Restic cifrado simulado | Bash + Python 3 |
-| `tests/test_kvm_boot.sh` | **Prueba real en KVM**: reproduce fallo SeaBIOS `-vga none`, valida arranque UEFI (OVMF) + Q35 + consola serie + `cloud-init` + SSH + detección de `virtio-MAUS_DATA` + persistencia tras sustituir `system.qcow2` + bloqueo fail-closed al retirar `data.qcow2` | `/dev/kvm` + QEMU + OVMF |
+| `tests/test_static_security.py` | `bash -n`, `shellcheck` (if installed), `xmllint`, `nft -c -f` in `userns`, systemd units, config example load/validate, valid relative Markdown links, and anti-PII/secret/binary audit | Standard (unprivileged, no KVM) |
+| `tests/test_release.py` | Stable release selection, 48 h cooldown, fast-track, prerelease/draft exclusion, no downgrades | Python 3 |
+| `tests/test_state_manifest.py` | Atomic phase state machine (`state.json`) and persistent manifest (`manifest.json`) | Python 3 |
+| `tests/test_render_config.py` | Strict `maus-homeserver.conf` validation, default template↔config parity (`nft`, XML, timer), `Caddyfile` (`ssh` & `tailscale`), `cloud-init` | Python 3 / Bash |
+| `tests/test_installer_e2e.py` | `install.sh --check/--plan/--apply`, route/VM conflicts, `flock` lock, resume after interruption, `data.qcow2` preservation, `uninstall.sh --plan/--keep-data/--purge-data/--remove-packages` | Bash + Python 3 (in `/tmp`) |
+| `tests/test_updater_backup.py` | Update guards (active desktop, low disk, invalid digest, `root` user rejection, health failure + full rollback) and mocked encrypted Restic backup/restore cycle | Bash + Python 3 |
+| `tests/test_kvm_boot.sh` | **Real KVM tests**: reproduces SeaBIOS `-vga none` boot loop, verifies UEFI (OVMF) + Q35 + `seed.iso` + SSH + `virtio-MAUS_DATA`, preserves data after full `system.qcow2` replacement, confirms fail-closed `data.qcow2` absence detection | `/dev/kvm` + QEMU + OVMF |
 
 ---
 
-## 3. Cómo añadir nuevas pruebas
+## 3. Adding New Tests
 
-- **Pruebas unitarias o de regresión Python**: añade un archivo `tests/test_<modulo>.py` usando `unittest.TestCase` (se autodescubre por `python3 -m unittest discover -s tests -v`).
-- **Aislamiento sin root**: utiliza `tempfile.TemporaryDirectory()` junto con `MAUS_ROOT_PREFIX` y overrides de entorno (`MAUS_OS_RELEASE_FILE`, `MAUS_PROC_MEMINFO`, `MAUS_DATA_ROOT`, `OMB_RELEASES_URL`) documentados en [docs/configuracion.md](configuracion.md).
-- **Regla anti-PII**: evita cualquier nombre real, IP privada real o dominio tailnet real incluso dentro de los tests (los patrones prohibidos residen únicamente en `tests/test_static_security.py`).
-
----
-
-## 4. Validaciones verificadas (entorno automatizado + servidor físico Debian 13)
-
-### 4.1 Suite automatizada + KVM real
-- **`python3 -m unittest discover -s tests -v`**: `22` pruebas ejecutadas (`21` superadas, `1` omitida en entornos sin `shellcheck` local; `shellcheck` se ejecuta obligatorio en `.github/workflows/ci.yml`).
-- **`bash tests/test_kvm_boot.sh`**: **4/4** comprobaciones KVM/UEFI superadas con `debian-13-genericcloud-amd64-20261209-2687.qcow2`.
-- **GitHub Actions (`.github/workflows/ci.yml`)**: `bash -n`, `shellcheck -x -S warning`, `xmllint`, `sudo nft -c -f`, `py_compile`, suite Python y empaquetado `.zip` reproducible superados.
-
-### 4.2 Validaciones verificadas en servidor físico real Debian 13 (`8 GiB` RAM)
-- Instalación completa idempotente mediante `./install.sh --apply --access tailscale --tailscale-fqdn <nodo>.ts.net` (descarga SHA-512 verificada, arranque UEFI/OVMF, `cloud-init`, LUKS2 en `data.qcow2`, swap cifrada, Podman 5.4.2 rootless, `podman-remote` 5.8.3 SHA-256, `ghcr.io/milind-soni/openmausbot@sha256:524ea3...`).
-- **Consumo medido en reposo**:
-  - Anfitrión (`7,5 GiB` físicos): `2,6 GiB` disponibles (`MemAvailable`) con la VM en ejecución.
-  - Invitado (`3,3 GiB` asignados): `673 MiB` RAM usados totales (`2,7 GiB` disponibles), `system.qcow2` `5,7 GiB / 30 GiB` (21 %), `data.qcow2` `56 MiB / 49 GiB` (1 %).
-- **`mausctl doctor`**: `0` problema(s) crítico(s).
-- **Tailscale Serve + Caddy `:8080`**: `curl https://<nodo>.ts.net/api/health` → `HTTP/2 200` (`{"app":"openmausbot"}`) + acceso desde interfaz web con `mausctl pair`.
-- **Respaldo Restic pull-only (`mausctl backup`)**: completado y verificado (`snapshot` cifrado creado + retención + `check --read-data-subset=5%`).
+- Add Python unit/regression modules as `tests/test_<name>.py` using `unittest.TestCase` (auto-discovered by `unittest discover`).
+- Keep tests unprivileged using `tempfile.TemporaryDirectory()`, `MAUS_ROOT_PREFIX`, and the overrides listed in [docs/configuracion.md](configuracion.md).
+- Never embed personal usernames, real LAN IPs, or real tailnet hostnames in test fixtures (forbidden patterns live solely inside `tests/test_static_security.py`).
 
 ---
 
-## 5. Validaciones pendientes en servidor físico definitivo
+## 4. Verified Results (Automated Suite + Physical Debian 13 Server)
 
-Las siguientes pruebas ya están implementadas y validadas en mocks/E2E, pero **siguen pendientes de comprobación directa en el servidor físico**:
+### 4.1 Automated + Real KVM Suite
+- **`python3 -m unittest discover -s tests -v`**: `22` tests run (`21` passed, `1` skipped locally when `shellcheck` is absent; `shellcheck` runs mandatory in `.github/workflows/ci.yml`).
+- **`bash tests/test_kvm_boot.sh`**: **4/4** real KVM/UEFI checks passed against `debian-13-genericcloud-amd64-20261209-2687.qcow2`.
+- **GitHub Actions CI (`.github/workflows/ci.yml`)**: `bash -n`, `shellcheck -x -S warning`, `xmllint`, `sudo nft -c -f`, `py_compile`, 22 Python tests, and clean reproducible `.zip` packaging all green.
 
-1. **Pruebas negativas de red en vivo (`inet maus_guard`)**: desde `mausctl guest`, confirmar timeout/drop y aumento de contadores en `sudo nft list table inet maus_guard` al intentar acceder al gateway (`192.168.247.1:22`), IP LAN del anfitrión e IP Tailscale del anfitrión; y desde la LAN verificar que ningún puerto web (`8443`, `8799`, `8800`, `18799`) responde.
-2. **Escritorio privado y consumo bajo carga en 8 GiB**: lanzar 1 escritorio `trycua/xfce-cua` (`2 GiB` / `2 CPU`), probar navegador integrado + `mausctl desktop-tools`, y registrar consumo de RAM/swap en el anfitrión.
-3. **Acceso por túnel SSH desde cliente externo (`./scripts/connect.sh` + `mausctl cert-export`)** en modo `ACCESS_MODE=ssh`.
-4. **Restauración real (`mausctl restore`)** y ciclo real de actualización semanal frente a nueva release en GHCR (`mausctl update now`).
-5. **Reinicio físico completo con perfil `strict`** verificando `mausctl unlock` interactivo.
+### 4.2 Verified on Physical Debian 13 Hardware (`8 GiB` RAM)
+- Full idempotent installation via `./install.sh --apply --access tailscale --tailscale-fqdn <node>.ts.net` (SHA-512 image check, UEFI OVMF boot, `cloud-init`, LUKS2 `data.qcow2`, encrypted swap, rootless Podman 5.4.2, `podman-remote` 5.8.3 SHA-256, `ghcr.io/milind-soni/openmausbot@sha256:524ea3...`).
+- **Observed idle footprint**:
+  - Host (`7.5 GiB` usable): `2.6 GiB` `MemAvailable` with the VM running.
+  - Guest (`3.3 GiB` usable): `673 MiB` used (`2.7 GiB` available), `system.qcow2` `5.7 GiB / 30 GiB` (21%), `data.qcow2` `56 MiB / 49 GiB` (1%).
+- **`mausctl doctor`**: `0` critical issue(s).
+- **Tailscale Serve + Caddy `:8080`**: `curl https://<node>.ts.net/api/health` → `HTTP/2 200` (`{"app":"openmausbot"}`) + verified pairing via `mausctl pair`.
+- **Pull-only Restic backup (`mausctl backup`)**: completed and verified (`check --read-data-subset=5%`).
+
+---
+
+## 5. Remaining Checks on Final Physical Hardware
+
+The following scenarios pass in mocked tests and remain **pending direct execution on the physical server**:
+
+1. **Live negative firewall checks (`inet maus_guard`)**: verify timeout/drop and counter increments in `sudo nft list table inet maus_guard` when probing gateway (`192.168.247.1:22`), host LAN IP, and host Tailscale IP from `mausctl guest`; verify no ports (`8443`, `8799`, `8800`, `18799`) listen on LAN.
+2. **Private desktop under load on 8 GiB**: launch 1 `trycua/xfce-cua` desktop (`2 GiB` / `2 CPU`), test browser & `mausctl desktop-tools`, and record host RAM/swap usage.
+3. **External client SSH tunnel (`./scripts/connect.sh` + `mausctl cert-export`)** under `ACCESS_MODE=ssh`.
+4. **Live `mausctl restore`** and weekly release update against a live GHCR release (`mausctl update now`).
+5. **Full physical host reboot under `strict` profile** verifying interactive `mausctl unlock`.

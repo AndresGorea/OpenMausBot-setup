@@ -1,31 +1,29 @@
-# Acceso remoto con Tailscale Serve
+> **Language / Idioma:** **English** | [Español](es/tailscale.md)
 
-## Diseño seguro sin exponer la VM
+# Remote Access with Tailscale Serve
 
-Cuando seleccionas `ACCESS_MODE=tailscale`, **no** se instala Tailscale dentro de la VM ni se modifican las ACL, rutas de subred ni opciones de exit node de tu tailnet. Tampoco se activa jamás **Tailscale Funnel** (Internet público).
+## Safe Design Without Exposing the VM
 
-En su lugar:
+When `ACCESS_MODE=tailscale` is used, Tailscale is **not** installed inside the VM, and no ACLs, subnet routes, exit nodes, or **Tailscale Funnel** (public Internet) are ever enabled.
 
-1. El anfitrión mantiene un túnel SSH interno en loopback (`maus-tunnel.service`, `127.0.0.1:18799 -> VM 127.0.0.1:8080`).
-2. `tailscale serve --bg --https=443 http://127.0.0.1:18799` termina HTTPS con el certificado MagicDNS del anfitrión y reenvía el tráfico únicamente desde dispositivos autorizados de tu tailnet.
-3. Caddy en la VM escucha en `127.0.0.1:8080`, comprueba que la cabecera `Host` coincida exactamente con `TAILSCALE_FQDN` (rechazando cualquier otro `Host` con `421`) y añade `X-Forwarded-Proto: https` para que OpenMausBot exija emparejamiento y cookies `Secure`.
+Instead:
 
-## Requisitos en tu cuenta Tailscale
+1. The host runs a loopback SSH tunnel (`maus-tunnel.service`, forwarding host `127.0.0.1:18799` → VM `127.0.0.1:8080`).
+2. `tailscale serve --bg --https=443 http://127.0.0.1:18799` terminates TLS using the host's MagicDNS certificate, accessible strictly from authorized devices on your private tailnet.
+3. Guest Caddy binds `:8080` strictly on `127.0.0.1`, verifies `Host` equals `TAILSCALE_FQDN` (`421 Misdirected Request` otherwise), and injects `X-Forwarded-Proto: https`.
 
-1. El servidor físico debe tener Tailscale conectado (`tailscale status`).
-2. **MagicDNS** y **HTTPS Certificates** deben estar habilitados en `https://login.tailscale.com/admin/dns`.
-3. Ejecuta:
+## Tailscale Account Requirements
+
+1. Tailscale must be running on the physical host (`tailscale status`).
+2. Both **MagicDNS** and **HTTPS Certificates** must be enabled at `https://login.tailscale.com/admin/dns`.
+3. Apply or disable anytime via:
 
 ```bash
 mausctl tailscale apply
-```
-
-Para desactivarlo en cualquier momento:
-
-```bash
+mausctl tailscale status
 mausctl tailscale off
 ```
 
-## Privacidad y registros de Certificate Transparency (CT)
+## Privacy and Certificate Transparency (CT) Logs
 
-Al emitir certificados TLS válidos mediante Tailscale (`*.ts.net`), la autoridad certificadora pública registra el FQDN completo del nodo (por ejemplo `nombre-maquina.tailnet.ts.net`) en los **registros públicos de Certificate Transparency (CT)**. Aunque el acceso siga restringido a tu tailnet privada, el **nombre del dispositivo** es visible públicamente en buscadores como `crt.sh`. Utiliza un nombre de máquina genérico en Tailscale si deseas evitar revelar información sobre el propósito del servidor.
+Issuing Tailscale HTTPS certificates (`*.ts.net`) records the full MagicDNS hostname in public **Certificate Transparency (CT)** logs (visible via `crt.sh`), even though tailnet access remains private. Use a neutral Tailscale machine name if you prefer not to disclose host purpose.

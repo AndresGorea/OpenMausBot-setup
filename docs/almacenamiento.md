@@ -1,33 +1,35 @@
-# Almacenamiento y discos independientes
+> **Language / Idioma:** **English** | [Español](es/almacenamiento.md)
 
-## Separación física de sistema y datos
+# Storage & Separated Virtual Disks
 
-Maus Home Server utiliza dos discos virtuales QCOW2 dinámicos en el anfitrión (`/var/lib/libvirt/images/maus/`):
+## Physical Separation of OS and Persistent Data
 
-| Disco | Tamaño inicial | Identificador estable en VM | Contenido |
+Maus Home Server provisions two thin QCOW2 images on the host (`/var/lib/libvirt/images/maus/`):
+
+| Disk | Default Size | Stable VM Device | Contents |
 |---|---|---|---|
-| `system.qcow2` | 30 GiB dinámicos | `/dev/vda` | Debian 13 minimal, paquetes, Caddy, unidades systemd, swap cifrada (`/swap-maus`) |
-| `data.qcow2` | 50 GiB dinámicos | `/dev/disk/by-id/virtio-MAUS_DATA` | Volumen LUKS2 + ext4 `MAUS_DATA` montado en `/var/lib/maus-data` |
+| `system.qcow2` | 30 GiB thin | `/dev/vda` | Minimal Debian 13 OS, packages, Caddy, systemd units, ephemeral encrypted swap (`/swap-maus`) |
+| `data.qcow2` | 50 GiB thin | `/dev/disk/by-id/virtio-MAUS_DATA` | LUKS2 + `ext4` (`MAUS_DATA`) mounted at `/var/lib/maus-data` |
 
-## Qué reside dentro de `/var/lib/maus-data`
+## Contents of `/var/lib/maus-data`
 
-- `/var/lib/maus-data/openmausbot/.openmausbot/`: configuración (`config.json`), base de datos SQLite, sesiones emparejadas, bots, memorias y credenciales de proveedores/motores IA.
-- `/var/lib/maus-data/openmausbot/workspaces/` y `task-workspaces/`: carpetas de trabajo y perfiles de navegador persistentes de los escritorios privados.
-- `/var/lib/maus-data/.env`, `server.env`, `podman.unit`: versión digest fijada de OpenMausBot y variables del servicio.
-- `/var/lib/maus-data/bin/podman-remote`: cliente estático verificado por SHA-256.
-- `/var/lib/maus-data/.maus-maintenance/`: registros y backups locales de actualización.
-- `/var/lib/maus-data/.maus-data-mounted`: archivo centinela que verifica montaje real antes de iniciar `openmausbot.service`.
+- `/var/lib/maus-data/openmausbot/.openmausbot/`: `config.json`, SQLite DBs, paired sessions, bots, memories, and AI provider keys.
+- `/var/lib/maus-data/openmausbot/workspaces/` and `task-workspaces/`: durable private desktop user files and browser profiles.
+- `/var/lib/maus-data/.env`, `server.env`, `podman.unit`: digest-pinned OpenMausBot release state and service env.
+- `/var/lib/maus-data/bin/podman-remote`: SHA-256 verified static CLI.
+- `/var/lib/maus-data/.maus-maintenance/`: update logs and pre-update rollback snapshots.
+- `/var/lib/maus-data/.maus-data-mounted`: sentinel checked before `openmausbot.service` starts.
 
-## Garantía fail-closed ante ausencia del disco de datos
+## Fail-Closed Mount Guard
 
-La unidad Quadlet `openmausbot.container` declara `RequiresMountsFor=/var/lib/maus-data` y `ExecStartPre=/usr/bin/test -f /var/lib/maus-data/.maus-data-mounted`. Si `data.qcow2` falta, está dañado o bloqueado (perfil `strict`), OpenMausBot **no puede arrancar** ni escribir datos nuevos por error en el disco de sistema.
+Quadlet unit `openmausbot.container` enforces `RequiresMountsFor=/var/lib/maus-data` and `ExecStartPre=/usr/bin/test -f /var/lib/maus-data/.maus-data-mounted`. If `data.qcow2` is missing, corrupt, or locked (`strict`), OpenMausBot cannot start or write orphaned state onto `system.qcow2`.
 
-## Cómo ampliar el disco de datos
+## Resizing `data.qcow2`
 
-1. Detén la VM ordenadamente: `mausctl stop`.
-2. Haz backup previo: comprueba tu último snapshot Restic o copia offline `data.qcow2`.
-3. Amplía el disco virtual en el anfitrión (ejemplo +20 GiB): `sudo qemu-img resize /var/lib/libvirt/images/maus/data.qcow2 +20G`.
-4. Arranca la VM (`mausctl start`), desbloquea si usas `strict`, y dentro del invitado amplía contenedor LUKS y ext4:
+1. Gracefully stop the VM: `mausctl stop`.
+2. Ensure you have a fresh `mausctl backup`.
+3. Grow the QCOW2 disk on the host (e.g. +20 GiB): `sudo qemu-img resize /var/lib/libvirt/images/maus/data.qcow2 +20G`.
+4. Start the VM (`mausctl start`), run `mausctl unlock` if `strict`, and expand LUKS + ext4 inside the guest:
    ```bash
    sudo cryptsetup resize maus-data
    sudo resize2fs /dev/mapper/maus-data

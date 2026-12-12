@@ -1,21 +1,21 @@
-# Política de Seguridad — Maus Home Server
+# Security Policy — Maus Home Server
 
-## Alcance
+## Scope
 
-Este repositorio contiene exclusivamente el instalador, plantillas, scripts de operación, documentación y pruebas para desplegar **OpenMausBot** dentro de una máquina virtual Debian 13 aislada mediante KVM/QEMU, libvirt, `nftables`, Podman rootless, LUKS2, Restic y Caddy.
+This repository contains strictly the installer, templates, operations scripts, documentation, and tests to deploy **OpenMausBot** inside an isolated Debian 13 virtual machine using KVM/QEMU, `libvirt`, `nftables`, rootless Podman, LUKS2, Restic, and Caddy.
 
-Este repositorio **no** es OpenMausBot ni sustituye las auditorías de seguridad del proyecto upstream (`milind-soni/OpenMausBot`).
+This repository is **not** OpenMausBot itself and does not replace upstream security advisories or audits of `milind-soni/OpenMausBot`.
 
-## Principios no negociables
+## Non-Negotiable Security Principles
 
-1. **Sin OpenMausBot en el anfitrión**: el servidor y sus contenedores corren exclusivamente dentro de la VM aislada.
-2. **Sin socket Docker del anfitrión ni carpetas compartidas**: nunca montar sockets administrativos o directorios del anfitrión dentro de la VM.
-3. **Aislamiento fail-closed**: la tabla dedicada `inet maus_guard` debe cargarse antes de arrancar la red virtual y la VM; el watchdog verifica su presencia y apaga/pausa la VM si no puede restaurarla. Nunca ejecutar `nft flush ruleset`.
-4. **Separación absoluta código/datos**: ningún secreto, clave SSH, clave CA, clave LUKS, contraseña Restic, configuración local ni imagen de disco debe residir dentro del checkout Git. Todo estado vive bajo rutas FHS (`/etc/maus-homeserver`, `/var/lib/maus-homeserver`, `/var/cache/maus-homeserver`, `/var/log/maus-homeserver`, `/var/lib/libvirt/images/maus`).
-5. **Autenticación obligatoria por proxy**: Caddy reenvía `X-Forwarded-For` y `X-Forwarded-Proto` a OpenMausBot para que ninguna conexión remota sea tratada como dueño en loopback.
+1. **No OpenMausBot on the host**: OpenMausBot and its containers run exclusively inside the isolated VM.
+2. **No host Docker/Podman sockets or shared folders**: never mount administrative host sockets or host directories into the VM.
+3. **Fail-closed network isolation**: dedicated `nftables` table `inet maus_guard` must be loaded before starting the virtual network and VM; the watchdog verifies its presence and suspends/stops the VM if restoration fails. Never run `nft flush ruleset`.
+4. **Strict code/data separation**: no SSH keys, CA private keys, LUKS keys, Restic passwords, local runtime configs, or VM disk images may reside inside the Git checkout. All runtime state lives under FHS paths (`/etc/maus-homeserver`, `/var/lib/maus-homeserver`, `/var/cache/maus-homeserver`, `/var/log/maus-homeserver`, `/var/lib/libvirt/images/maus`).
+5. **Proxy-enforced authentication**: Caddy injects `X-Forwarded-Proto: https` and preserves `X-Forwarded-For` so OpenMausBot never treats remote requests as trusted loopback sessions.
 
-## Notificación de vulnerabilidades
+## Reporting Vulnerabilities
 
-- No publiques credenciales, logs sin sanitizar ni detalles privados de red en issues o pull requests públicos.
-- Antes de publicar un fork o clon, verifica `git status --ignored` y ejecuta `python3 tests/test_static_security.py`.
-- Nota sobre historial heredado: los commits iniciales anteriores a v2.0.0 contenían ejemplos con direcciones/usuarios específicos en documentación. Consulta `docs/seguridad.md` y `docs/desarrollo.md` sobre cómo limpiar el historial antes de hacerlo público si deseas eliminarlo por completo.
+- Do not post credentials, unredacted logs (`use mausctl diag-export`), or private network details in public issues or pull requests.
+- Before pushing a fork or switching visibility, run `git status --ignored` and `python3 tests/test_static_security.py`.
+- Note on legacy history: pre-v2.0.0 prototype commits contained environment-specific documentation examples. See [docs/seguridad.md](docs/seguridad.md) and [docs/desarrollo.md](docs/desarrollo.md) for instructions on squashing history prior to public release.

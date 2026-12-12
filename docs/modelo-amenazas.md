@@ -1,23 +1,25 @@
-# Modelo de amenazas
+> **Language / Idioma:** **English** | [Español](es/modelo-amenazas.md)
 
-## Activos protegidos
+# Threat Model
 
-1. Servicios del servidor físico anfitrión (SSH, Tailscale, servicios locales, archivos del administrador).
-2. Dispositivos de la red doméstica (router, NAS, cámaras, impresoras, equipos personales).
-3. Conversaciones, archivos de trabajo, credenciales de proveedores IA y sesiones de navegador almacenadas en OpenMausBot.
+## Protected Assets
 
-## Qué protege cada capa (y qué NO promete)
+1. Physical host services (SSH, Tailscale, other host workloads, administrator files).
+2. Home LAN devices (router, NAS, cameras, printers, personal workstations).
+3. Conversations, workspace files, AI provider credentials, and browser sessions inside OpenMausBot.
 
-| Amenaza | Protección real | Limitaciones y riesgo residual |
+## What Each Layer Protects (and Honest Boundaries)
+
+| Threat | Real Protection | Limitations & Residual Risk |
 |---|---|---|
-| **Bot comprometido o prompt injection web** | Contenedor rootless sin `sudo` + aislamiento dentro de VM KVM + `inet maus_guard` | Puede acceder a Internet público saliente; puede acceder a destinos internos si se configuran proxies públicos o NAT hairpin en router |
-| **Escaneo o conexión desde VM hacia anfitrión / LAN / VPN** | Bloqueo `host_input`, `fib daddr type local`, rangos privados/CGNAT/link-local y `oifname` VPN/puentes | DNS saliente pasa por el gateway virtual (`192.168.247.1:53`), que usa los DNS configurados en el anfitrión |
-| **Interceptación de tráfico cliente↔servidor en Wi-Fi / LAN / Internet** | Túnel SSH + Caddy TLS 1.2/1.3 (o Tailscale WireGuard + HTTPS) + emparejamiento | **No es anonimato**: no oculta horas de conexión, volumen ni IP pública frente a ISP, proveedores IA o sitios web visitados |
-| **Robo físico o copia offline de `data.qcow2`** | Cifrado LUKS2 (perfil `standard` o `strict`) + swap cifrada efímera | Con perfil `standard` (keyfile en `system.qcow2`), si el atacante obtiene ambos discos o acceso `root` al anfitrión puede abrir los datos; con perfil `strict` el disco queda cerrado tras apagado |
-| **Telemetría hacia terceros** | `OMB_OFF_THE_GRID=1` en OpenMausBot | Los proveedores de IA elegidos (OpenAI, Anthropic, etc.) reciben los prompts y archivos que tú o el bot les enviéis |
-| **Pérdida por actualización fallida o borrado accidental** | Rollback automático de imagen/entorno/datos + backups Restic pull cifrados en anfitrión | Un backup guardado únicamente en el mismo NVMe físico no protege frente a fallo eléctrico/físico total de ese NVMe: copia el repositorio Restic a un medio externo |
+| **Compromised bot or web prompt injection** | Unprivileged rootless container (no `sudo`) + KVM VM boundary + `inet maus_guard` | Outbound public Internet is allowed; could reach internal services if publicly proxied or exposed via router hairpin NAT |
+| **VM scanning/probing host, LAN, or VPN** | `host_input` drop, `fib daddr type local`, RFC1918/CGNAT/link-local drops, VPN/bridge `oifname` drops | Guest DNS resolves through virtual gateway (`192.168.247.1:53`), using the host's configured upstream resolver |
+| **Traffic interception on Wi-Fi / LAN / Internet** | SSH tunnel + Caddy TLS 1.2/1.3 (or Tailscale WireGuard + HTTPS) + pairing | **Not anonymity**: does not hide connection timing, volume, or server public IP from ISP, AI APIs, or visited websites |
+| **Physical theft or offline copy of `data.qcow2`** | LUKS2 encryption (`standard` or `strict`) + ephemeral encrypted swap | Under `standard` (keyfile on `system.qcow2`), an attacker with both disks or host `root` can decrypt data; `strict` remains locked after power off |
+| **Third-party telemetry** | `OMB_OFF_THE_GRID=1` inside OpenMausBot | Selected external AI providers still receive prompts and attachments you or bots send |
+| **Data loss from failed upgrade or accidental delete** | Automatic image/env/data rollback + pull-only encrypted Restic backups on host | Backups stored on the same physical NVMe do not survive total NVMe hardware failure: replicate `BACKUP_REPO` off-host |
 
-## Regla sobre DNS y privacidad de red
+## DNS & Privacy Notes
 
-- La VM resuelve nombres a través del gateway virtual (`192.168.247.1`), por lo que el resolvedor configurado en el anfitrión ve los dominios consultados por el asistente y su navegador.
-- El acceso HTTPS de Tailscale publica el nombre DNS del nodo (`*.ts.net`) en registros públicos de **Certificate Transparency (CT)**. Usa un nombre neutro en Tailscale si no quieres asociar datos personales al nombre de máquina.
+- The VM resolves DNS via the virtual gateway (`192.168.247.1`), so the host resolver sees domains queried by OpenMausBot.
+- Tailscale HTTPS certificates publish the node's MagicDNS FQDN (`*.ts.net`) to public **Certificate Transparency (CT)** logs; pick a neutral Tailscale machine name if desired.

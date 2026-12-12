@@ -1,36 +1,33 @@
-# ADR-0003: Separación física de discos `system.qcow2` y `data.qcow2` con LUKS2
+# ADR-0003: Physical Separation of `system.qcow2` and LUKS2-Encrypted `data.qcow2`
 
-- **Estado**: Aceptado
-- **Fecha**: 2026-12-11
+- **Status**: Accepted
+- **Date**: 2026-12-11
 
-## Contexto
+## Context
 
-La versión inicial redimensionaba un único disco virtual para sistema operativo y datos de OpenMausBot. Esto impedía reinstalar la VM o sustituir la imagen Debian 13 sin arriesgar conversaciones, configuraciones y workspaces, y mezclaba archivos temporales del sistema con datos sensibles.
+Prototype v1 resized a single QCOW2 disk for both the OS and OpenMausBot state, making OS replacement or recovery risky and mixing ephemeral system files with sensitive conversations and keys.
 
-## Decisión
+## Decision
 
-1. Separar el almacenamiento en dos imágenes QCOW2 dinámicas:
-   - `system.qcow2` (`30 GiB` por defecto): sistema operativo Debian 13, paquetes, Podman y Caddy.
-   - `data.qcow2` (`50 GiB` por defecto, `serial=MAUS_DATA`): cifrado con LUKS2 (`aes-xts-plain64`, 512 bits, `argon2id`), sistema de archivos `ext4` con etiqueta `MAUS_DATA` montado en `/var/lib/maus-data`.
-2. Soportar dos perfiles de cifrado:
-   - `standard`: keyfile `/etc/maus-keys/data.key` (`0400`) en el invitado para arranque desatendido tras reinicios, protegiendo copias offline de `data.qcow2`.
-   - `strict`: solo frase de paso manual introducida con `mausctl unlock` tras cada arranque/reinicio.
-3. Bloqueo fail-closed en ambos extremos: `guest-bootstrap.sh` nunca reformatea un volumen con firma LUKS2 o `MAUS_DATA` existente, y `openmausbot.container` exige `ExecStartPre=/usr/bin/test -f /var/lib/maus-data/.maus-data-mounted`.
-4. Swap cifrada efímera en `/swap-maus` usando clave aleatoria `/dev/urandom` en cada arranque.
+1. Separate storage into two thin QCOW2 images:
+   - `system.qcow2` (`30 GiB` default): Debian 13 OS, packages, Podman, and Caddy.
+   - `data.qcow2` (`50 GiB` default, `serial=MAUS_DATA`): LUKS2 encrypted (`aes-xts-plain64`, 512-bit, `argon2id`), `ext4` labeled `MAUS_DATA` mounted at `/var/lib/maus-data`.
+2. Support two encryption profiles:
+   - `standard`: keyfile `/etc/maus-keys/data.key` (`0400`) inside the guest for unattended boots, protecting offline `.qcow2` copies.
+   - `strict`: manual passphrase entered via `mausctl unlock` after each reboot.
+3. Enforce fail-closed guards: `guest-bootstrap.sh` never reformats existing LUKS2 / `MAUS_DATA` volumes, and `openmausbot.container` enforces `ExecStartPre=/usr/bin/test -f /var/lib/maus-data/.maus-data-mounted`.
+4. Provide ephemeral encrypted swap (`/swap-maus`) keyed from `/dev/urandom` on each boot.
 
-## Alternativas evaluadas
+## Alternatives Considered
 
-- **Disco único cifrado completo en invitado**: complica reemplazar `system.qcow2` o depurar arranque UEFI/cloud-init de forma aislada.
-- **Carpeta compartida `virtiofs` desde el anfitrión**: violaría el principio de aislamiento estricto anfitrión↔VM.
+- **Single full-disk encrypted VM image**: complicates replacing `system.qcow2` cleanly.
+- **`virtiofs` host folder sharing**: violates strict host↔VM filesystem isolation.
 
-## Consecuencias
+## Consequences
 
-- Se puede reinstalar `system.qcow2` desde cero conservando intacto `data.qcow2` (comprobado en `tests/test_kvm_boot.sh`).
-- En perfil `standard`, perder `/etc/maus-keys/data.key` (por ejemplo al desinstalar con `--keep-data` y borrar `system.qcow2` sin respaldo de clave o Restic) impide descifrar `data.qcow2`, por lo que `mausctl backup` debe ejecutarse regularmente.
+- `system.qcow2` can be replaced from scratch while preserving `data.qcow2` intact (verified in `tests/test_kvm_boot.sh`).
+- Under `standard`, losing `/etc/maus-keys/data.key` prevents unlocking `data.qcow2`, reinforcing regular `mausctl backup` runs.
 
-## Referencias
+## References
 
-- [docs/almacenamiento.md](../almacenamiento.md)
-- [docs/cifrado.md](../cifrado.md)
-- [scripts/guest-bootstrap.sh](../../scripts/guest-bootstrap.sh)
-- [scripts/unlock-data.sh](../../scripts/unlock-data.sh)
+- [docs/almacenamiento.md](../almacenamiento.md) · [docs/cifrado.md](../cifrado.md) · [scripts/guest-bootstrap.sh](../../scripts/guest-bootstrap.sh)

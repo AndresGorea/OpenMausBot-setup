@@ -1,31 +1,33 @@
-# Administración diaria (`mausctl`)
+> **Language / Idioma:** **English** | [Español](es/administracion.md)
 
-Una vez instalado, `/usr/local/bin/mausctl` concentra todas las operaciones habituales sin necesidad de recordar comandos internos de `virsh`, `nft`, `podman` o `systemd` (consulta también las unidades `systemd`, puertos y rutas completas en [docs/configuracion.md](configuracion.md)):
+# Daily Administration (`mausctl`)
+
+Once installed, `/usr/local/bin/mausctl` wraps all routine operations without requiring manual `virsh`, `nft`, `podman`, or `systemd` invocations (see also [docs/configuracion.md](configuracion.md) for all units, ports, and FHS paths):
 
 ```bash
-mausctl status                 # Resumen de anfitrión, VM, firewall, contenedores, RAM y cert
-mausctl doctor                 # Comprobaciones activas + acciones recomendadas
-mausctl start                  # Carga firewall y arranca la VM
-mausctl stop                   # Apagado ordenado (espera shut off)
-mausctl restart                # Reinicio ordenado
-mausctl console                # Consola serie de la VM (salir con Ctrl+])
-mausctl guest                  # Shell administrativa SSH (mausadmin) en la VM
-mausctl pair                   # Generar código de emparejamiento (o --phone)
-mausctl unlock                 # Desbloquear disco LUKS2 (perfil strict)
-mausctl update check           # Comprobar si existe versión estable elegible
-mausctl update now             # Ejecutar actualización controlada ahora
-mausctl update logs            # Ver resultado del último ciclo de actualización
-mausctl backup                 # Ejecutar backup Restic ahora
-mausctl restore --snapshot ID  # Restaurar snapshot Restic
-mausctl diag-export            # Generar .tar.gz diagnóstico sanitizado
+mausctl status                 # Host, VM, firewall, containers, RAM, and TLS summary
+mausctl doctor                 # Active health checks with remediation steps
+mausctl start                  # Enforce firewall and start VM
+mausctl stop                   # Graceful ACPI shutdown (wait for shut off)
+mausctl restart                # Graceful VM restart
+mausctl console                # Serial console (Ctrl+] to exit)
+mausctl guest                  # Admin SSH shell (mausadmin) inside the VM
+mausctl pair                   # Generate OpenMausBot pairing code (or --phone)
+mausctl unlock                 # Unlock LUKS2 data disk (strict profile)
+mausctl update check           # Check if an eligible stable release exists
+mausctl update now             # Run guarded OpenMausBot update now
+mausctl update logs            # View logs from last update run
+mausctl backup                 # Run encrypted Restic backup now
+mausctl restore --snapshot ID  # Restore snapshot from Restic
+mausctl diag-export            # Export redacted diagnostic bundle
 ```
 
-## Ubicación de credenciales y secretos (fuera de Git)
+## Credential and Secret Locations (Outside Git)
 
-| Secreto / Credencial | Ruta | Permisos |
+| Secret / Credential | Path | Permissions |
 |---|---|---|
-| Clave SSH admin hacia la VM | `/var/lib/maus-homeserver/ssh/guest_ed25519` | `0600` (anfitrión) |
-| Contraseña del repositorio Restic | `/var/lib/maus-homeserver/restic-password` | `0600` (anfitrión) |
-| Clave LUKS2 (solo perfil `standard`) | `/etc/maus-keys/data.key` | `0400` (dentro de VM) |
-| Clave privada CA Caddy | `/var/lib/caddy/.local/share/caddy/pki/authorities/local/root.key` | Usuario `caddy` (dentro de VM) |
-| Sesiones, bots y tokens IA | `/var/lib/maus-data/openmausbot/.openmausbot/` | `0700` usuario `omb` (dentro de VM) |
+| Admin SSH private key to VM | `/var/lib/maus-homeserver/ssh/guest_ed25519` | `0600` (host) |
+| Restic repository passphrase | `/var/lib/maus-homeserver/restic-password` | `0600` (host) |
+| LUKS2 keyfile (`standard` profile only) | `/etc/maus-keys/data.key` | `0400` (inside VM) |
+| Caddy CA private key | `/var/lib/caddy/.local/share/caddy/pki/authorities/local/root.key` | `caddy` user (inside VM) |
+| Sessions, bots & AI provider keys | `/var/lib/maus-data/openmausbot/.openmausbot/` | `0700` `omb` user (inside VM) |

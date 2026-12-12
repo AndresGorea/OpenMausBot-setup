@@ -1,24 +1,24 @@
-## Descripción
+## Description
 
-Describe de forma concisa qué cambia este Pull Request y qué problema o tarea (por ejemplo, `MHS-XXX` de `BACKLOG.md`) resuelve.
+Briefly describe what this Pull Request changes and which backlog item (e.g., `MHS-XXX` in [BACKLOG.md](../BACKLOG.md)) or issue it addresses.
 
-## Tipo de cambio
+## Change Type
 
-- [ ] Corrección de error (`fix`)
-- [ ] Nueva funcionalidad (`feat`)
-- [ ] Documentación / ADR (`docs`)
-- [ ] Mantenimiento / pruebas / CI (`chore`, `test`, `ci`)
+- [ ] Bug fix (`fix`)
+- [ ] New feature (`feat`)
+- [ ] Documentation / ADR (`docs`)
+- [ ] Maintenance / tests / CI (`chore`, `test`, `ci`)
 
-## Lista de comprobación obligatoria
+## Mandatory Checklist
 
-- [ ] No se han incluido secretos, contraseñas, tokens, claves privadas, IPs reales ni nombres personales.
-- [ ] No se ha añadido `eval`, `source` sobre archivos editables ni `nft flush ruleset`.
-- [ ] Todos los scripts Bash superan `bash -n` y `shellcheck -x -S warning`.
-- [ ] Todos los módulos Python pasan `python3 -m py_compile`.
-- [ ] Se ha ejecutado `python3 -m unittest discover -s tests -v` (y `bash tests/test_kvm_boot.sh` si afecta arranque/discos).
-- [ ] Se ha actualizado la documentación pertinente y [CHANGELOG.md](../CHANGELOG.md) si aplica.
+- [ ] Zero secrets, passwords, tokens, private keys, real IPs, tailnet names, or personal usernames included.
+- [ ] No `eval`, direct `source` on editable config files, or `nft flush ruleset` introduced.
+- [ ] All Bash scripts pass `bash -n` and `shellcheck -x -S warning`.
+- [ ] All Python files pass `python3 -m py_compile`.
+- [ ] `python3 -m unittest discover -s tests -v` passes (and `bash tests/test_kvm_boot.sh` if VM boot/disk logic changed).
+- [ ] Documentation (both English and `README.es.md` / `docs/es/` when applicable) and [CHANGELOG.md](../CHANGELOG.md) updated.
 
-## Pruebas realizadas y alcance
+## Verification Scope
 
-- **Pruebas automatizadas ejecutadas**:
-- **Validaciones en servidor físico (si aplica o pendientes)**:
+- **Automated / mocked checks run**:
+- **Physical hardware checks (if applicable or still pending)**:
