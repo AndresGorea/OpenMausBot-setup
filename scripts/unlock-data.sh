@@ -2,6 +2,7 @@
 # Desbloquea el disco de datos LUKS2 en perfil strict y levanta servicios en la VM.
 set -euo pipefail
 [[ $EUID == 0 && $(hostname -s) == maus ]] || { echo 'Solo dentro del invitado maus.' >&2; exit 1; }
+cd /
 
 DATA_DEV=/dev/disk/by-id/virtio-MAUS_DATA
 DATA_MOUNT=/var/lib/maus-data
@@ -25,7 +26,7 @@ chmod 0644 "$DATA_MOUNT/.maus-data-mounted"
 
 uid=$(id -u omb)
 systemctl start "user@$uid.service"
-runuser -u omb -- env HOME=/home/omb XDG_RUNTIME_DIR="/run/user/$uid" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
+runuser -u omb -- env -C /home/omb HOME=/home/omb XDG_RUNTIME_DIR="/run/user/$uid" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
   systemctl --user restart openmausbot.service
 systemctl restart caddy
 

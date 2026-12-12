@@ -9,10 +9,10 @@ case "${1:-now}" in
     exec "${SSH[@]}" "$GUEST" 'sudo systemctl start maus-update.service'
     ;;
   check)
-    exec "${SSH[@]}" "$GUEST" 'sudo runuser -u omb -- /usr/local/libexec/maus-homeserver/guest-update.sh --check'
+    exec "${SSH[@]}" "$GUEST" 'cd / && sudo runuser -u omb -- env -C /home/omb /usr/local/libexec/maus-homeserver/guest-update.sh --check'
     ;;
   rollback)
-    exec "${SSH[@]}" "$GUEST" 'sudo runuser -u omb -- /usr/local/libexec/maus-homeserver/guest-update.sh --rollback'
+    exec "${SSH[@]}" "$GUEST" 'cd / && sudo runuser -u omb -- env -C /home/omb /usr/local/libexec/maus-homeserver/guest-update.sh --rollback'
     ;;
   logs)
     exec "${SSH[@]}" "$GUEST" 'sudo journalctl -u maus-update.service -n 100 --no-pager'

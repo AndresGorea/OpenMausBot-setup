@@ -28,8 +28,9 @@ if "${SSH[@]}" -o BatchMode=yes "$GUEST" true 2>/dev/null; then
     echo "--- LUKS & Disco de datos ---"
     lsblk -o NAME,SIZE,FSTYPE,LABEL,MOUNTPOINT /dev/disk/by-id/virtio-MAUS_DATA 2>/dev/null || true
     echo "--- Podman rootless ---"
-    sudo runuser -u omb -- env XDG_RUNTIME_DIR=/run/user/$(id -u omb) podman ps
-    sudo runuser -u omb -- env XDG_RUNTIME_DIR=/run/user/$(id -u omb) podman stats --no-stream
+    cd /
+    sudo runuser -u omb -- env -C /home/omb XDG_RUNTIME_DIR=/run/user/$(id -u omb) podman ps
+    sudo runuser -u omb -- env -C /home/omb XDG_RUNTIME_DIR=/run/user/$(id -u omb) podman stats --no-stream
     echo "--- OpenMausBot health & versión ---"
     curl -fsS --max-time 4 http://127.0.0.1:8799/api/health || echo "HEALTH FALLO"
     echo

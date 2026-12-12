@@ -111,14 +111,14 @@ fi
 stopped_for_quiesce=0
 cleanup_quiesce() {
   if [[ $stopped_for_quiesce == 1 ]]; then
-    "${SSH[@]}" "$GUEST" 'sudo runuser -u omb -- env HOME=/home/omb XDG_RUNTIME_DIR=/run/user/$(id -u omb) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u omb)/bus systemctl --user start openmausbot.service' >/dev/null 2>&1 || true
+    "${SSH[@]}" "$GUEST" 'cd / && sudo runuser -u omb -- env -C /home/omb HOME=/home/omb XDG_RUNTIME_DIR=/run/user/$(id -u omb) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u omb)/bus systemctl --user start openmausbot.service' >/dev/null 2>&1 || true
   fi
 }
 trap cleanup_quiesce EXIT
 
 if [[ $BACKUP_CONSISTENCY == quiesce ]]; then
   maus_info "Deteniendo brevemente openmausbot para copia consistente..."
-  "${SSH[@]}" "$GUEST" 'sudo runuser -u omb -- env HOME=/home/omb XDG_RUNTIME_DIR=/run/user/$(id -u omb) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u omb)/bus systemctl --user stop openmausbot.service'
+  "${SSH[@]}" "$GUEST" 'cd / && sudo runuser -u omb -- env -C /home/omb HOME=/home/omb XDG_RUNTIME_DIR=/run/user/$(id -u omb) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u omb)/bus systemctl --user stop openmausbot.service'
   stopped_for_quiesce=1
 fi
 

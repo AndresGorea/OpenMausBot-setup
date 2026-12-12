@@ -61,7 +61,7 @@ case "$cmd" in
       [[ $arg =~ ^[a-zA-Z0-9._:/=\ -]+$ ]] || maus_die "Argumento inválido en pair: $arg"
       quoted_args+=$(printf '%q ' "$arg")
     done
-    exec "${SSH[@]}" -t "$GUEST" "sudo runuser -u omb -- env XDG_RUNTIME_DIR=/run/user/\$(id -u omb) podman exec -it openmausbot openmausbot pair ${quoted_args}"
+    exec "${SSH[@]}" -t "$GUEST" "cd / && sudo runuser -u omb -- env -C /home/omb XDG_RUNTIME_DIR=/run/user/\$(id -u omb) podman exec -it openmausbot openmausbot pair ${quoted_args}"
     ;;
   unlock)
     if [[ -t 0 ]]; then

@@ -14,4 +14,4 @@ case "$PROFILE" in
   *) maus_die "Perfil de herramientas inválido: $PROFILE" ;;
 esac
 
-exec "${SSH[@]}" "$GUEST" "sudo runuser -u omb -- env XDG_RUNTIME_DIR=/run/user/\$(id -u omb) podman exec -i --user cua '$CONTAINER' bash -s -- '$PROFILE'" < "$SCRIPT_DIR/desktop-tools.sh"
+exec "${SSH[@]}" "$GUEST" "cd / && sudo runuser -u omb -- env -C /home/omb XDG_RUNTIME_DIR=/run/user/\$(id -u omb) podman exec -i --user cua '$CONTAINER' bash -s -- '$PROFILE'" < "$SCRIPT_DIR/desktop-tools.sh"

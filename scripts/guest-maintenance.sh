@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 [[ $EUID == 0 && $(hostname -s) == maus ]] || { echo 'Solo dentro del invitado maus.' >&2; exit 1; }
+cd /
 
 CONF=/etc/maus-homeserver/maus-homeserver.conf
 CADDY_SRC=/etc/maus-homeserver/Caddyfile

@@ -48,7 +48,7 @@ fi
 
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
 maus_info "Deteniendo openmausbot y apartando datos actuales a pre-restore-$stamp..."
-"${SSH[@]}" "$GUEST" "sudo runuser -u omb -- env HOME=/home/omb XDG_RUNTIME_DIR=/run/user/\$(id -u omb) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/\$(id -u omb)/bus systemctl --user stop openmausbot.service"
+"${SSH[@]}" "$GUEST" "cd / && sudo runuser -u omb -- env -C /home/omb HOME=/home/omb XDG_RUNTIME_DIR=/run/user/\$(id -u omb) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/\$(id -u omb)/bus systemctl --user stop openmausbot.service"
 "${SSH[@]}" "$GUEST" "sudo mkdir -p /var/lib/maus-data/restore-stage-$stamp && sudo mv /var/lib/maus-data/openmausbot /var/lib/maus-data/pre-restore-$stamp"
 
 maus_info "Extrayendo snapshot '$SNAPSHOT'..."
@@ -59,7 +59,7 @@ if ! run_restic dump "$SNAPSHOT" /openmausbot-data.tar \
   exit 1
 fi
 
-"${SSH[@]}" "$GUEST" "sudo runuser -u omb -- env HOME=/home/omb XDG_RUNTIME_DIR=/run/user/\$(id -u omb) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/\$(id -u omb)/bus systemctl --user start openmausbot.service"
+"${SSH[@]}" "$GUEST" "cd / && sudo runuser -u omb -- env -C /home/omb HOME=/home/omb XDG_RUNTIME_DIR=/run/user/\$(id -u omb) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/\$(id -u omb)/bus systemctl --user start openmausbot.service"
 
 for _ in $(seq 1 24); do
   if "${SSH[@]}" "$GUEST" 'curl -fsS --max-time 4 http://127.0.0.1:8799/api/health | grep -q openmausbot' 2>/dev/null; then

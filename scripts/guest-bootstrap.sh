@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 [[ $EUID == 0 && $(hostname -s) == maus ]] || { echo 'Solo debe ejecutarse como root dentro del invitado maus.' >&2; exit 1; }
+cd /
 # shellcheck source=/dev/null
 . /etc/os-release
 [[ $ID == debian && $VERSION_ID == 13 && $(uname -m) == x86_64 ]] || { echo 'Se requiere Debian 13 x86_64 en el invitado.' >&2; exit 1; }
@@ -166,7 +167,7 @@ loginctl enable-linger omb
 uid=$(id -u omb)
 systemctl start "user@$uid.service"
 
-U=(runuser -u omb -- env HOME=/home/omb "XDG_RUNTIME_DIR=/run/user/$uid" "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus")
+U=(runuser -u omb -- env -C /home/omb HOME=/home/omb "XDG_RUNTIME_DIR=/run/user/$uid" "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus")
 "${U[@]}" systemctl --user enable --now podman.socket
 "${U[@]}" podman info --format '{{.Host.Security.Rootless}}' | grep -Fxq true
 
