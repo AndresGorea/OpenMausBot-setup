@@ -27,6 +27,21 @@
 - Write state, unit, and config files atomically (`mktemp` + `chmod` + `mv` / `install`, or `mkstemp` + `os.replace`).
 - **Language rule**: all source code, docstrings, comments, CLI messages, configs, templates, and tests are in **English**. Primary documentation (`README.md`, `ARCHITECTURE.md`, `docs/`) is in **English**, with a synchronized **Spanish** translation kept in `README.es.md` and `docs/es/`.
 
+## Documentation & Change Workflow
+
+Every change must leave the repository installable, understandable, and maintainable without prior context:
+
+- **Docs follow code**: document any new or changed command, flag, config key, port, path, or unit in the relevant doc (`docs/configuracion.md` for parameters) in **both** English and Spanish (`docs/` + `docs/es/`, `README.md` + `README.es.md`). Keep relative links valid.
+- **No duplication**: cross-reference instead of copying content between documents.
+- **Architecture**: update `ARCHITECTURE.md` (Mermaid diagrams) when components or flows change; add an ADR in `docs/adr/` for non-trivial technical decisions.
+- **Planning**: keep `BACKLOG.md` / `ROADMAP.md` honest — never mark something as implemented or verified unless it actually is; distinguish mocked tests from real-hardware checks.
+- **Code docs**: docstrings/comments explain *why* (constraints, edge cases, non-obvious decisions), not *what*. No redundant comments.
+- **Changelog**: add entries under `## [Unreleased]` in `CHANGELOG.md` (Keep a Changelog + SemVer).
+- **Commits**: Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`, `test:`), logically grouped, no PII in messages. Commit author must be the repository owner's configured Git identity.
+- **Before pushing**: run `bash tests/run_all.sh`, review `git status` / `git diff` for secrets or stray files, push without `--force` (unless the owner explicitly requests a history rewrite), and confirm GitHub Actions CI is green.
+- **Real-server fixes**: when a bug is found on real hardware, add a regression test where feasible and a troubleshooting entry in `docs/resolucion-problemas.md`.
+- **Minimal scope**: no unrequested features, dependencies, files, or refactors; prefer the simplest robust solution.
+
 ## Validation Commands
 
 ```bash
