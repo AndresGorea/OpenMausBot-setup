@@ -35,7 +35,7 @@ class InstallerE2ETests(unittest.TestCase):
         fake_img_src.write_bytes(b"QCOW2_FAKE_IMAGE_CONTENT_FOR_E2E")
         sha = hashlib.sha512(fake_img_src.read_bytes()).hexdigest()
         fake_sums = base / "SHA512SUMS"
-        fake_sums.write_text(f"{sha}  debian-13-genericcloud-amd64.qcow2\n", encoding="utf-8")
+        fake_sums.write_text(f"{sha}  debian-13-genericcloud-amd64-20261209-2687.qcow2\n", encoding="utf-8")
 
         conf = base / "test.conf"
         conf.write_text(
@@ -258,7 +258,7 @@ class InstallerE2ETests(unittest.TestCase):
             (prefix / "var/lib/maus-homeserver/ssh/guest_ed25519").write_text("k", encoding="utf-8")
             (prefix / "var/lib/maus-homeserver/ssh/guest_ed25519.pub").write_text("ssh-ed25519 AAAA test\n", encoding="utf-8")
             (prefix / "var/cache/maus-homeserver").mkdir(parents=True, exist_ok=True)
-            (prefix / "var/cache/maus-homeserver/20261209-debian-13-genericcloud-amd64.qcow2").write_bytes(b"IMG")
+            (prefix / "var/cache/maus-homeserver/debian-13-genericcloud-amd64-20261209-2687.qcow2").write_bytes(b"IMG")
 
             res = subprocess.run([str(ROOT / "install.sh"), "--apply", "--non-interactive", "--config", str(conf)], env=env, capture_output=True, text=True)
             self.assertEqual(res.returncode, 0, res.stdout + res.stderr)

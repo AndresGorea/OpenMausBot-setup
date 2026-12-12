@@ -230,15 +230,19 @@ if ! phase_is_done ssh_key; then
 fi
 
 # 5. Descarga y verificación de imagen Debian 13 fijada
-cached_img="$MAUS_CACHE_DIR/${DEBIAN_IMAGE_VERSION}-${DEBIAN_IMAGE_NAME}"
+img_name="$DEBIAN_IMAGE_NAME"
+if [[ $DEBIAN_IMAGE_VERSION != latest && $img_name != *"-${DEBIAN_IMAGE_VERSION}.qcow2" ]]; then
+  img_name="${img_name%.qcow2}-${DEBIAN_IMAGE_VERSION}.qcow2"
+fi
+cached_img="$MAUS_CACHE_DIR/${img_name}"
 if ! phase_is_done image || [[ ! -s $cached_img ]]; then
   phase_start image
-  img_url="${DEBIAN_IMAGE_BASE_URL}/${DEBIAN_IMAGE_VERSION}/${DEBIAN_IMAGE_NAME}"
+  img_url="${DEBIAN_IMAGE_BASE_URL}/${DEBIAN_IMAGE_VERSION}/${img_name}"
   sums_url="${DEBIAN_IMAGE_BASE_URL}/${DEBIAN_IMAGE_VERSION}/SHA512SUMS"
-  maus_info "Descargando imagen Debian 13 ($DEBIAN_IMAGE_VERSION)..."
+  maus_info "Descargando imagen Debian 13 ($DEBIAN_IMAGE_VERSION: $img_name)..."
   curl --fail --location --proto '=https' --retry 3 "$img_url" -o "${cached_img}.part"
   curl --fail --location --proto '=https' --retry 3 "$sums_url" -o "$MAUS_CACHE_DIR/SHA512SUMS"
-  python3 - "$cached_img" "$DEBIAN_IMAGE_NAME" "$MAUS_CACHE_DIR/SHA512SUMS" "$DEBIAN_IMAGE_SHA512" <<'PY'
+  python3 - "$cached_img" "$img_name" "$MAUS_CACHE_DIR/SHA512SUMS" "$DEBIAN_IMAGE_SHA512" <<'PY'
 import hashlib, pathlib, sys
 part = pathlib.Path(sys.argv[1] + ".part")
 img_name = sys.argv[2]

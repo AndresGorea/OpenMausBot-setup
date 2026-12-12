@@ -21,7 +21,7 @@ maus_set_default_config() {
   VM_DHCP_END=192.168.247.199
 
   DEBIAN_IMAGE_VERSION=20261209-2687
-  DEBIAN_IMAGE_NAME=debian-13-genericcloud-amd64.qcow2
+  DEBIAN_IMAGE_NAME=debian-13-genericcloud-amd64-20261209-2687.qcow2
   DEBIAN_IMAGE_BASE_URL=https://cloud.debian.org/images/cloud/trixie
   DEBIAN_IMAGE_SHA512=5edd7292735159fc16780bd3a4316e35a3efd1cfd0bf4f8696ebb59142c764d793a4b274bbae704c7cf63b8de8dc8bff03ac8ec2c4f6e1d5e7bd0d13607afb9b
 
