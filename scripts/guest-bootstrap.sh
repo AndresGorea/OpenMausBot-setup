@@ -63,7 +63,8 @@ if (( VM_SWAP_MIB > 0 )); then
   if ! grep -q '^/dev/mapper/swap-maus ' /etc/fstab; then
     echo '/dev/mapper/swap-maus none swap sw 0 0' >> /etc/fstab
   fi
-  if ! swapon --show=NAME --noheadings | grep -Fxq /dev/mapper/swap-maus; then
+  swap_real=$(readlink -f /dev/mapper/swap-maus 2>/dev/null || echo /dev/mapper/swap-maus)
+  if ! swapon --show=NAME --noheadings | grep -Fxq -e /dev/mapper/swap-maus -e "$swap_real"; then
     if [[ ! -e /dev/mapper/swap-maus ]]; then
       cryptsetup open --type plain --cipher aes-xts-plain64 --key-size 512 --key-file /dev/urandom /swap-maus swap-maus
       mkswap /dev/mapper/swap-maus >/dev/null
