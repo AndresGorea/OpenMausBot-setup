@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 import pathlib
 import re
 import shutil
@@ -28,11 +27,14 @@ SHELL_FILES = [
 FORBIDDEN_PII_PATTERNS = [
     (re.compile(r"\bandres\b", re.IGNORECASE), "Nombre personal del administrador"),
     (re.compile(r"192\.168\.1\.50"), "IP LAN privada personal"),
+    (re.compile(r"tail3a7a5b", re.IGNORECASE), "Dominio Tailscale personal"),
     (re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----"), "Clave privada embebida"),
     (re.compile(r"(ghp_|github_pat_|sk-live-|xai-)[A-Za-z0-9_-]{10,}"), "Token API embebido"),
 ]
 
-ALLOWED_NON_TEXT_EXT = set()
+FENCE_RE = re.compile(r"```.*?```", re.DOTALL)
+INLINE_CODE_RE = re.compile(r"`[^`\n]+`")
+MD_LINK_RE = re.compile(r"\[[^\]]+\]\(([^)\s]+)\)")
 
 
 def audit_tree() -> list[str]:
@@ -113,6 +115,23 @@ class StaticSecurityTests(unittest.TestCase):
         )
         self.assertEqual(res.returncode, 0, res.stderr)
 
+    def test_markdown_relative_links_valid(self) -> None:
+        broken: list[str] = []
+        for md in sorted(ROOT.rglob("*.md")):
+            if ".git" in md.parts or "dist" in md.parts:
+                continue
+            cleaned = INLINE_CODE_RE.sub("", FENCE_RE.sub("", md.read_text(encoding="utf-8")))
+            for raw_target in MD_LINK_RE.findall(cleaned):
+                if raw_target.startswith(("http://", "https://", "mailto:", "file://", "#")):
+                    continue
+                target_path = raw_target.split("#", 1)[0]
+                if not target_path:
+                    continue
+                resolved = (md.parent / target_path).resolve()
+                if not resolved.exists():
+                    broken.append(f"{md.relative_to(ROOT)} -> {raw_target}")
+        self.assertEqual(broken, [], f"Enlaces Markdown rotos:\n" + "\n".join(broken))
+
     def test_nftables_syntax_in_userns(self) -> None:
         if not shutil.which("nft") or not shutil.which("unshare"):
             self.skipTest("nft o unshare no instalados")
@@ -124,6 +143,23 @@ class StaticSecurityTests(unittest.TestCase):
         if res.returncode != 0 and "Operation not permitted" in res.stderr:
             self.skipTest("Kernel no permite user namespaces sin privilegios aquí")
         self.assertEqual(res.returncode, 0, res.stderr)
+
+    def test_markdown_relative_links_valid(self) -> None:
+        broken: list[str] = []
+        for md in sorted(ROOT.rglob("*.md")):
+            if ".git" in md.parts or "dist" in md.parts:
+                continue
+            cleaned = INLINE_CODE_RE.sub("", FENCE_RE.sub("", md.read_text(encoding="utf-8")))
+            for raw_target in MD_LINK_RE.findall(cleaned):
+                if raw_target.startswith(("http://", "https://", "mailto:", "file://", "#")):
+                    continue
+                target_path = raw_target.split("#", 1)[0]
+                if not target_path:
+                    continue
+                resolved = (md.parent / target_path).resolve()
+                if not resolved.exists():
+                    broken.append(f"{md.relative_to(ROOT)} -> {raw_target}")
+        self.assertEqual(broken, [], f"Enlaces Markdown rotos:\n" + "\n".join(broken))
 
     def test_systemd_units_parse(self) -> None:
         for unit in sorted((ROOT / "config").glob("*.service")):
@@ -152,6 +188,23 @@ class StaticSecurityTests(unittest.TestCase):
             text=True,
         )
         self.assertEqual(res.returncode, 0, res.stderr)
+
+    def test_markdown_relative_links_valid(self) -> None:
+        broken: list[str] = []
+        for md in sorted(ROOT.rglob("*.md")):
+            if ".git" in md.parts or "dist" in md.parts:
+                continue
+            cleaned = INLINE_CODE_RE.sub("", FENCE_RE.sub("", md.read_text(encoding="utf-8")))
+            for raw_target in MD_LINK_RE.findall(cleaned):
+                if raw_target.startswith(("http://", "https://", "mailto:", "file://", "#")):
+                    continue
+                target_path = raw_target.split("#", 1)[0]
+                if not target_path:
+                    continue
+                resolved = (md.parent / target_path).resolve()
+                if not resolved.exists():
+                    broken.append(f"{md.relative_to(ROOT)} -> {raw_target}")
+        self.assertEqual(broken, [], f"Enlaces Markdown rotos:\n" + "\n".join(broken))
 
 
 if __name__ == "__main__":

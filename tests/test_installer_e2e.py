@@ -2,7 +2,6 @@ import hashlib
 import json
 import os
 import pathlib
-import stat
 import subprocess
 import tempfile
 import unittest

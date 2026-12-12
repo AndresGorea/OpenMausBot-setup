@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Exporta un paquete diagnóstico sanitizado sin secretos ni contenido de conversaciones.
+# Exporta un paquete diagnóstico sanitizado (.tar.gz con modo 0600) sin secretos,
+# IPs, correos, nombres *.ts.net ni contenido de conversaciones de OpenMausBot.
+# Uso: mausctl diag-export [ruta-salida.tar.gz]
 set -euo pipefail
 
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
@@ -10,9 +12,11 @@ OUT_FILE=${1:-/tmp/maus-diag-$(date -u +%Y%m%dT%H%M%SZ).tar.gz}
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
+# Redacta secretos (maus_redact) además de correos, IPs IPv4 y nombres MagicDNS *.ts.net.
 redact_stream() {
   maus_redact | sed -E \
     -e 's/([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/[EMAIL_REDACTADO]/g' \
+    -e 's/([a-zA-Z0-9-]+\.)+ts\.net/[TAILNET_REDACTADO]/g' \
     -e 's/([0-9]{1,3}\.){3}[0-9]{1,3}/[IP_REDACTADA]/g'
 }
 

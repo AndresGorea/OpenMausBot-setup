@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Restauración verificada desde repositorio Restic cifrado hacia /var/lib/maus-data en la VM.
+# Detiene OpenMausBot antes de extraer, conserva copia previa local por seguridad y valida salud.
+# Uso: mausctl restore [--snapshot ID|latest] [--check] [--yes]
 set -euo pipefail
 
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)

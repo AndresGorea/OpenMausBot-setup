@@ -1,6 +1,14 @@
 #!/usr/bin/env bash
-# Utilidades comunes de Maus Home Server: rutas FHS, validación, bloqueos,
-# escrituras atómicas y registro sanitizado.
+# Utilidades comunes de Maus Home Server.
+#
+# Propósito:
+#   Define rutas FHS del sistema fuera del checkout Git, validación estricta
+#   de identificadores/rutas/puertos, bloqueos con flock, escrituras atómicas
+#   y registro sanitizado sin credenciales.
+#
+# Variables de entorno relevantes:
+#   MAUS_ROOT_PREFIX  Prefijo temporal para pruebas aisladas (por defecto vacío "/").
+#   MAUS_CODE_DIR     Directorio de código fuente o runtime (/usr/local/libexec/...).
 
 if [[ -n ${MAUS_COMMON_LOADED:-} ]]; then
   return 0
@@ -47,6 +55,8 @@ export MAUS_CODE_DIR MAUS_ROOT_PREFIX MAUS_ETC_DIR MAUS_LIB_DIR MAUS_CACHE_DIR \
   MAUS_SYSTEMD_DIR MAUS_SSH_DIR MAUS_SSH_KEY MAUS_KNOWN_HOSTS MAUS_STATE_FILE \
   MAUS_MANIFEST_FILE MAUS_CONF_FILE MAUS_LOG_FILE MAUS_LOCK_FILE
 
+# Ejecuta un comando con privilegios de root mediante sudo cuando EUID != 0.
+# En pruebas aisladas (MAUS_ROOT_PREFIX definido) ejecuta sin sudo.
 maus_as_root() {
   if [[ -n $MAUS_ROOT_PREFIX ]]; then
     "$@"
@@ -57,12 +67,14 @@ maus_as_root() {
   fi
 }
 
+# Redacta tokens API y pares clave=valor sensibles de flujos de log/error.
 maus_redact() {
   sed -E \
     -e 's/(ghp_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+|sk-[A-Za-z0-9_-]+|xai-[A-Za-z0-9_-]+)/[REDACTADO]/g' \
     -e 's/(password|passwd|token|secret|api[_-]?key)=([^[:space:]]+)/\1=[REDACTADO]/Ig'
 }
 
+# Emite una línea con marca temporal UTC a stderr y la añade al log si tiene escritura.
 maus_log() {
   local level=$1
   shift
@@ -85,24 +97,28 @@ maus_die() {
   exit 1
 }
 
+# Valida identificadores seguros (máx. 63 caracteres alfanuméricos, '.', '_' o '-').
 maus_validate_ident() {
   local val=$1
   local label=${2:-identificador}
   [[ $val =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$ ]] || maus_die "Valor inválido para $label: $val"
 }
 
+# Valida rutas absolutas sin recorrido '..' ni metacaracteres de shell.
 maus_validate_abs_path() {
   local val=$1
   local label=${2:-ruta}
   [[ $val == /* && $val != *".."* && $val =~ ^[a-zA-Z0-9/._-]+$ ]] || maus_die "Ruta absoluta inválida para $label: $val"
 }
 
+# Valida puertos TCP/UDP no privilegiados dentro del rango 1024-65535.
 maus_validate_port() {
   local val=$1
   local label=${2:-puerto}
   [[ $val =~ ^[0-9]+$ ]] && (( val >= 1024 && val <= 65535 )) || maus_die "Puerto inválido (1024-65535) para $label: $val"
 }
 
+# Adquiere un bloqueo exclusivo no bloqueante (FD 9) para serializar cambios de estado.
 maus_acquire_lock() {
   local lock_path=${1:-$MAUS_LOCK_FILE}
   local lock_dir
@@ -116,6 +132,7 @@ maus_acquire_lock() {
   fi
 }
 
+# Escribe stdin de forma atómica en el archivo destino con permisos explícitos.
 maus_atomic_write() {
   local target=$1
   local mode=${2:-0644}
@@ -129,6 +146,9 @@ maus_atomic_write() {
   rm -f "$tmp"
 }
 
+# Asegura la existencia y permisos FHS de los directorios operativos del anfitrión.
+# Si se ejecuta como administrador con sudo, otorga propiedad de ssh/cache/log al usuario invocador
+# para evitar fallos al actualizar state.json o cachés sin ser root.
 maus_ensure_host_dirs() {
   maus_as_root install -d -m 0755 "$MAUS_ETC_DIR" "$MAUS_CACHE_DIR" "$MAUS_LOG_DIR" "$MAUS_IMAGES_DIR" "$MAUS_LIBEXEC_DIR"
   maus_as_root install -d -m 0700 "$MAUS_LIB_DIR" "$MAUS_SSH_DIR"

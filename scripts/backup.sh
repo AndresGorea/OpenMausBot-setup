@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copias de seguridad pull-only cifradas con Restic desde el anfitrión hacia la VM.
+# El invitado nunca posee credenciales ni acceso de escritura al repositorio Restic.
+# Uso: mausctl backup [--init | --now | --verify | --list]
 set -euo pipefail
 
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
@@ -123,6 +126,7 @@ if [[ $BACKUP_CONSISTENCY == quiesce ]]; then
 fi
 
 maus_info "Transmitiendo datos cifrados por SSH hacia Restic..."
+# Cada patrón --exclude debe ir entrecomillado en POSIX para preservar espacios (p. ej. "Code Cache").
 EXCLUDE_ARGS=""
 for ex in "${EXCLUDES[@]}"; do
   EXCLUDE_ARGS+=" '${ex//\'/\'\\\'\'}'"

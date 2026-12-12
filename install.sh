@@ -1,4 +1,16 @@
 #!/usr/bin/env bash
+# Instalador principal, idempotente y reanudable de Maus Home Server (anfitrión Debian 13).
+#
+# Propósito:
+#   Ejecuta preflight, instala dependencias en el anfitrión, copia scripts/plantillas a FHS,
+#   descarga y verifica por SHA-512 la imagen Debian 13, crea discos system/data separados,
+#   genera cloud-init UEFI, carga nftables inet maus_guard y delega el arranque/aprovisionamiento
+#   en scripts/resume.sh.
+#
+# Restricciones:
+#   - No ejecutar directamente como root en producción (usa sudo internamente para mantener
+#     propiedad segura del estado del usuario administrador).
+#   - Soporta MAUS_ROOT_PREFIX para pruebas aisladas sin modificar el sistema real.
 set -euo pipefail
 
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
@@ -386,6 +398,8 @@ if ! phase_is_done vm_define; then
     if command -v osinfo-query >/dev/null 2>&1 && osinfo-query os short-id=debian13 >/dev/null 2>&1; then
       os_variant=debian13
     fi
+    # --boot uefi + --machine q35 evita el bucle infinito en GRUB de SeaBIOS + -vga none
+    # reproducido en Debian 13 genericcloud; --cpu host-passthrough conserva KVM rápido.
     maus_info "Creando VM '$VM_NAME' con firmware UEFI (OVMF), Q35 y disco de datos persistente..."
     maus_as_root virt-install \
       --connect qemu:///system \

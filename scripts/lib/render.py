@@ -7,12 +7,24 @@ import argparse
 import json
 import pathlib
 import re
-import sys
 
 PLACEHOLDER_RE = re.compile(r"\{\{([A-Z0-9_]+)\}\}")
 
 
 def render_template(template_text: str, values: dict[str, str]) -> str:
+    """Reemplaza marcadores ``{{CLAVE}}`` validando cobertura completa.
+
+    Args:
+        template_text: Contenido bruto de la plantilla.
+        values: Diccionario de sustituciones ``CLAVE -> valor``.
+
+    Returns:
+        Texto renderizado sin marcadores pendientes.
+
+    Raises:
+        KeyError: Si falta alguna clave referenciada en la plantilla.
+        ValueError: Si tras el reemplazo quedara algún marcador sin resolver.
+    """
     def repl(match: re.Match[str]) -> str:
         key = match.group(1)
         if key not in values:
@@ -33,6 +45,26 @@ def build_caddyfile(
     access_mode: str,
     tailscale_fqdn: str,
 ) -> str:
+    """Genera el ``Caddyfile`` del invitado para túnel SSH o Tailscale Serve.
+
+    En modo ``tailscale`` se usa el bloque de sitio ``:8080`` combinado con
+    ``bind 127.0.0.1`` en lugar de ``http://127.0.0.1:8080`` para que Caddy
+    acepte la cabecera ``Host`` enviada por Tailscale Serve y la valide contra
+    ``@allowed_host host <tailscale_fqdn>``, devolviendo ``421`` al resto.
+
+    Args:
+        template_path: Ruta a ``templates/Caddyfile.tmpl``.
+        client_https_port: Puerto HTTPS interno en loopback dentro de la VM.
+        enable_webhooks: Habilita o bloquea con ``404`` la ruta ``/hooks/*``.
+        access_mode: ``"ssh"`` o ``"tailscale"``.
+        tailscale_fqdn: Nombre MagicDNS completo si ``access_mode == "tailscale"``.
+
+    Returns:
+        Contenido completo del ``Caddyfile`` listo para ``caddy validate``.
+
+    Raises:
+        ValueError: Si ``access_mode == "tailscale"`` y falta ``tailscale_fqdn``.
+    """
     if enable_webhooks:
         webhook_directive = "        reverse_proxy 127.0.0.1:8800"
     else:
@@ -88,6 +120,19 @@ def build_cloud_init(
     vm_mac: str,
     instance_id: str,
 ) -> None:
+    """Genera los artefactos NoCloud de ``cloud-init`` en un directorio temporal.
+
+    Incluye ``network-config`` v2 explícito emparejando la MAC fija de VirtIO
+    con IPv4 por DHCP y desactivando IPv6/RA para asegurar determinismo en UEFI.
+
+    Args:
+        out_dir: Directorio destino donde escribir ``user-data``, ``meta-data``
+            y ``network-config``.
+        hostname: Nombre corto de la VM invitada.
+        ssh_pub_key: Clave pública SSH Ed25519 para ``mausadmin``.
+        vm_mac: Dirección MAC de la interfaz VirtIO primaria.
+        instance_id: Identificador único de instancia para ``cloud-init``.
+    """
     out_dir.mkdir(parents=True, exist_ok=True)
     user_data = {
         "hostname": hostname,
@@ -135,6 +180,7 @@ def build_cloud_init(
 
 
 def main() -> int:
+    """Punto de entrada CLI para renderizado de plantillas, Caddyfile y cloud-init."""
     parser = argparse.ArgumentParser(description="Renderizador Maus Home Server")
     sub = parser.add_subparsers(dest="cmd", required=True)
 

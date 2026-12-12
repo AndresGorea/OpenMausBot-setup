@@ -105,6 +105,54 @@ class RenderAndConfigTests(unittest.TestCase):
             )
             self.assertNotEqual(res.returncode, 0)
 
+    def test_default_templates_match_config_files(self):
+        cases = [
+            (
+                "templates/maus-guard.nft.tmpl",
+                "config/maus-guard.nft",
+                ["VM_BRIDGE=virbr-maus", "VM_IP=192.168.247.10", "VM_GATEWAY=192.168.247.1"],
+            ),
+            (
+                "templates/network.xml.tmpl",
+                "config/network.xml",
+                [
+                    "VM_NET_NAME=maus-isolated",
+                    "VM_BRIDGE=virbr-maus",
+                    "VM_GATEWAY=192.168.247.1",
+                    "VM_DHCP_START=192.168.247.100",
+                    "VM_DHCP_END=192.168.247.199",
+                    "VM_MAC=52:54:00:ab:47:10",
+                    "VM_NAME=maus",
+                    "VM_IP=192.168.247.10",
+                ],
+            ),
+            (
+                "templates/maus-backup.timer.tmpl",
+                "config/maus-backup.timer",
+                ["BACKUP_CALENDAR=*-*-* 03:30:00"],
+            ),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            for tmpl_rel, ref_rel, vars_list in cases:
+                out_file = pathlib.Path(tmp) / pathlib.Path(ref_rel).name
+                cmd = [
+                    "python3",
+                    str(RENDER_PY),
+                    "template",
+                    "--template",
+                    str(ROOT / tmpl_rel),
+                    "--out",
+                    str(out_file),
+                ]
+                for item in vars_list:
+                    cmd.extend(["--var", item])
+                subprocess.run(cmd, check=True)
+                self.assertEqual(
+                    out_file.read_text(encoding="utf-8"),
+                    (ROOT / ref_rel).read_text(encoding="utf-8"),
+                    f"{tmpl_rel} y {ref_rel} difieren",
+                )
+
 
 if __name__ == "__main__":
     unittest.main()

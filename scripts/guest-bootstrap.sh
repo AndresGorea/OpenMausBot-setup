@@ -63,6 +63,7 @@ if (( VM_SWAP_MIB > 0 )); then
   if ! grep -q '^/dev/mapper/swap-maus ' /etc/fstab; then
     echo '/dev/mapper/swap-maus none swap sw 0 0' >> /etc/fstab
   fi
+  # swapon --show=NAME devuelve la ruta resuelta (/dev/dm-X), no el symlink /dev/mapper/swap-maus.
   swap_real=$(readlink -f /dev/mapper/swap-maus 2>/dev/null || echo /dev/mapper/swap-maus)
   if ! swapon --show=NAME --noheadings | grep -Fxq -e /dev/mapper/swap-maus -e "$swap_real"; then
     if [[ ! -e /dev/mapper/swap-maus ]]; then
@@ -325,6 +326,8 @@ dry=$("${U[@]}" env QUADLET_UNIT_DIRS="$UNIT_DIR" "$QUADLET_BIN" -dryrun -user 2
 [[ $dry == *"---openmausbot.service---"* ]] || { echo "Quadlet inválido: $dry" >&2; exit 1; }
 
 "${U[@]}" systemctl --user daemon-reload
+# Las unidades generadas por Podman Quadlet ya quedan habilitadas por el generador en
+# default.target.wants; llamar a `systemctl enable` fallaría como "transient or generated".
 "${U[@]}" systemctl --user restart openmausbot.service
 
 for _ in $(seq 1 48); do

@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+# Comprobación previa de solo lectura del anfitrión físico Debian 13.
+# Verifica SO, x86_64, /dev/kvm, CPU, RAM disponible, disco libre y ausencia de
+# colisiones de rutas IPv4, reconociendo como reutilizable la propia red del proyecto.
+# Admite overrides MAUS_OS_RELEASE_FILE, MAUS_PROC_MEMINFO, MAUS_KVM_DEVICE y
+# MAUS_DISK_CHECK_DIR para pruebas unitarias/E2E sin privilegios.
 set -euo pipefail
 
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
@@ -63,6 +68,7 @@ if [[ $own_vm == "$VM_NAME" ]] && command -v virsh >/dev/null 2>&1; then
     own_vm_running=1
   fi
 fi
+# Si nuestra propia VM ya está ejecutándose, su RAM ya fue descontada de MemAvailable.
 if [[ $own_vm_running == 1 ]]; then
   printf 'OK: VM propia '\''%s'\'' ya en ejecución (RAM ya asignada; MemAvailable=%s MiB)\n' "$VM_NAME" "$avail_mem_mib"
 else

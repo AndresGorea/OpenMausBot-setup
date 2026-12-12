@@ -30,16 +30,25 @@ PHASES = [
 
 
 def utc_now() -> str:
+    """Devuelve la marca temporal UTC actual en formato ISO-8601 compacto (``Z``)."""
     return dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def read_json(path: pathlib.Path, default: dict) -> dict:
+    """Lee un archivo JSON o devuelve una copia superficial de ``default`` si no existe."""
     if not path.exists():
         return dict(default)
     return json.loads(path.read_text(encoding="utf-8"))
 
 
 def write_json_atomic(path: pathlib.Path, data: dict, mode: int = 0o644) -> None:
+    """Escribe un objeto JSON de forma atómica usando ``mkstemp`` en el mismo directorio y ``os.replace``.
+
+    Args:
+        path: Ruta destino final.
+        data: Estructura serializable a JSON.
+        mode: Permisos POSIX finales tras crear el archivo temporal.
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp_name = tempfile.mkstemp(dir=str(path.parent), prefix=f".{path.name}.")
     try:
@@ -55,6 +64,7 @@ def write_json_atomic(path: pathlib.Path, data: dict, mode: int = 0o644) -> None
 
 
 def default_state() -> dict:
+    """Estructura inicial de ``state.json`` para instalación reanudable."""
     return {
         "schema_version": 2,
         "completed_phases": [],
@@ -65,6 +75,7 @@ def default_state() -> dict:
 
 
 def default_manifest() -> dict:
+    """Estructura inicial de ``manifest.json`` usada para inventario y desinstalación."""
     return {
         "schema_version": 2,
         "project": "maus-homeserver",
@@ -90,6 +101,7 @@ def default_manifest() -> dict:
 
 
 def cmd_phase_done(args: argparse.Namespace) -> int:
+    """Marca ``args.phase`` como completada y limpia ``last_error`` en ``state.json``."""
     path = pathlib.Path(args.file)
     data = read_json(path, default_state())
     completed = list(data.get("completed_phases") or [])
@@ -104,6 +116,7 @@ def cmd_phase_done(args: argparse.Namespace) -> int:
 
 
 def cmd_phase_start(args: argparse.Namespace) -> int:
+    """Registra ``args.phase`` como fase en curso en ``state.json``."""
     path = pathlib.Path(args.file)
     data = read_json(path, default_state())
     data["current_phase"] = args.phase
@@ -113,6 +126,7 @@ def cmd_phase_start(args: argparse.Namespace) -> int:
 
 
 def cmd_phase_fail(args: argparse.Namespace) -> int:
+    """Registra fallo y mensaje diagnóstico asociado a ``args.phase`` en ``state.json``."""
     path = pathlib.Path(args.file)
     data = read_json(path, default_state())
     data["current_phase"] = args.phase
@@ -123,12 +137,14 @@ def cmd_phase_fail(args: argparse.Namespace) -> int:
 
 
 def cmd_phase_check(args: argparse.Namespace) -> int:
+    """Devuelve código ``0`` si ``args.phase`` ya consta en ``completed_phases``, ``1`` en caso contrario."""
     path = pathlib.Path(args.file)
     data = read_json(path, default_state())
     return 0 if args.phase in (data.get("completed_phases") or []) else 1
 
 
 def cmd_manifest_update(args: argparse.Namespace) -> int:
+    """Actualiza campos escalares (``--set``) o listas sin duplicados (``--add-unique``) en ``manifest.json``."""
     path = pathlib.Path(args.file)
     data = read_json(path, default_manifest())
     if not data.get("installed_at"):
@@ -152,6 +168,7 @@ def cmd_manifest_update(args: argparse.Namespace) -> int:
 
 
 def cmd_manifest_get(args: argparse.Namespace) -> int:
+    """Imprime un campo escalar o los elementos de una lista del manifiesto."""
     path = pathlib.Path(args.file)
     if not path.exists():
         return 1
@@ -166,6 +183,7 @@ def cmd_manifest_get(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """Construye el analizador de subcomandos para estado y manifiesto."""
     p = argparse.ArgumentParser(description="Gestor de estado y manifiesto de Maus Home Server")
     sub = p.add_subparsers(dest="cmd", required=True)
 
@@ -191,6 +209,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main() -> int:
+    """Punto de entrada CLI del gestor atómico de estado y manifiesto."""
     args = build_parser().parse_args()
     dispatch = {
         "phase-done": cmd_phase_done,

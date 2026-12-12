@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Desinstalador seguro guiado por manifiesto (/etc/maus-homeserver/manifest.json).
+# Conserva por defecto el disco persistente data.qcow2 y los backups Restic (--keep-data);
+# solo elimina datos si el usuario pasa explícitamente --purge-data y confirma.
 set -euo pipefail
 
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)

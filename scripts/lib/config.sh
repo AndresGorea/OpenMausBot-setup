@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
-# Cargador y validador seguro de configuración sin eval ni source directo.
+# Cargador y validador seguro de configuración para Maus Home Server.
+#
+# Propósito:
+#   Carga valores predeterminados y archivos CLAVE=VALOR sin usar `eval` ni
+#   `source` directo sobre archivos editables, rechazando claves desconocidas
+#   y validando tipos, rangos, subredes IPv4 y rutas antes de operar.
 
+# Inicializa todas las variables globales de configuración con sus valores por defecto.
 maus_set_default_config() {
   VM_NAME=maus
   VM_MEMORY_MIB=3584
@@ -58,6 +64,8 @@ maus_set_default_config() {
   BACKUP_KEEP_MONTHLY=3
 }
 
+# Lee un archivo CLAVE=VALOR línea a línea con asignación blanca por case (sin eval).
+# Termina con error si falta el archivo, la sintaxis no es CLAVE=VALOR o existe una clave desconocida.
 maus_load_config_file() {
   local cfg_path=$1
   [[ -f $cfg_path ]] || maus_die "Archivo de configuración no encontrado: $cfg_path"
@@ -128,6 +136,8 @@ maus_load_config_file() {
   done < "$cfg_path"
 }
 
+# Valida invariantes de recursos, coherencia IPv4 (/24 sin solape de gateway/VM/DHCP),
+# modo de acceso, perfil LUKS2, límites de contenedor/escritorio, actualizaciones y Restic.
 maus_validate_config() {
   maus_validate_ident "$VM_NAME" VM_NAME
   maus_validate_ident "$VM_NET_NAME" VM_NET_NAME
@@ -198,6 +208,7 @@ PY
   [[ $BACKUP_KEEP_DAILY =~ ^[0-9]+$ && $BACKUP_KEEP_WEEKLY =~ ^[0-9]+$ && $BACKUP_KEEP_MONTHLY =~ ^[0-9]+$ ]] || maus_die "Retención de backups inválida"
 }
 
+# Persiste de forma atómica la configuración efectiva (sin secretos) en MAUS_CONF_FILE.
 maus_write_effective_config() {
   local target=${1:-$MAUS_CONF_FILE}
   maus_atomic_write "$target" 0644 <<EOF
@@ -251,6 +262,7 @@ BACKUP_KEEP_MONTHLY=$BACKUP_KEEP_MONTHLY
 EOF
 }
 
+# Inicializa valores por defecto y superpone el archivo indicado o /etc/maus-homeserver/maus-homeserver.conf.
 maus_init_config() {
   local explicit_cfg=${1:-}
   maus_set_default_config

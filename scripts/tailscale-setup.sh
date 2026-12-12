@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Configura o desactiva Tailscale Serve en el anfitrión (HTTPS privado hacia túnel loopback
+# :18799 -> Caddy :8080 en la VM) sin habilitar Funnel ni abrir puertos en LAN.
+# Uso: mausctl tailscale [apply | status | off]
 set -euo pipefail
 
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)

@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Reanudación idempotente de las fases finales de instalación (arranque UEFI, SSH,
+# guest-bootstrap, guest-maintenance, inicialización Restic y modo de acceso HTTPS).
+# Uso: scripts/resume.sh [--non-interactive] [--force-guest] [--config RUTA]
 set -euo pipefail
 
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)

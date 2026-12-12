@@ -20,6 +20,7 @@ AUTO_UPDATE_ENABLED=$(read_cfg AUTO_UPDATE_ENABLED 1)
 UPDATE_CALENDAR=$(read_cfg UPDATE_CALENDAR "Sun *-*-* 04:00:00")
 
 # 1. Caddy único en loopback con TLS interno y headers de proxy autenticados.
+# Se usa restart en lugar de reload porque Caddyfile define `admin off` (sin API :2019).
 install -m 0644 "$CADDY_SRC" /etc/caddy/Caddyfile
 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 systemctl enable caddy
