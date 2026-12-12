@@ -11,8 +11,8 @@
 ## Staged Workflow
 
 ```bash
-git clone https://github.com/YOUR_USER/maus-homeserver.git
-cd maus-homeserver
+git clone https://github.com/AndresGorea/OpenMausBot-setup.git
+cd OpenMausBot-setup
 chmod 700 .
 ./install.sh --check
 ./install.sh --plan
