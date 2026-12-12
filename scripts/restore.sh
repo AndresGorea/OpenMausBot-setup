@@ -22,14 +22,15 @@ done
 maus_validate_config
 
 PASS_FILE="${MAUS_LIB_DIR}/restic-password"
-[[ -f $PASS_FILE ]] || maus_die "Falta contraseña del repositorio Restic en $PASS_FILE"
+maus_as_root test -f "$PASS_FILE" || maus_die "Falta contraseña del repositorio Restic en $PASS_FILE"
 command -v restic >/dev/null 2>&1 || maus_die "Falta 'restic' en el anfitrión."
 
-export RESTIC_REPOSITORY="$BACKUP_REPO"
-export RESTIC_PASSWORD_FILE="$PASS_FILE"
+run_restic() {
+  maus_as_root env RESTIC_REPOSITORY="$BACKUP_REPO" RESTIC_PASSWORD_FILE="$PASS_FILE" restic "$@"
+}
 
-restic snapshots "$SNAPSHOT" >/dev/null
-restic check --read-data-subset=10% >/dev/null
+run_restic snapshots "$SNAPSHOT" >/dev/null
+run_restic check --read-data-subset=10% >/dev/null
 
 if [[ $DRY_RUN == 1 ]]; then
   maus_info "Verificación de snapshot '$SNAPSHOT' correcta (sin restaurar)."
@@ -51,7 +52,7 @@ maus_info "Deteniendo openmausbot y apartando datos actuales a pre-restore-$stam
 "${SSH[@]}" "$GUEST" "sudo mkdir -p /var/lib/maus-data/restore-stage-$stamp && sudo mv /var/lib/maus-data/openmausbot /var/lib/maus-data/pre-restore-$stamp"
 
 maus_info "Extrayendo snapshot '$SNAPSHOT'..."
-if ! restic dump "$SNAPSHOT" /openmausbot-data.tar \
+if ! run_restic dump "$SNAPSHOT" /openmausbot-data.tar \
   | "${SSH[@]}" "$GUEST" "sudo tar -xf - -C /var/lib/maus-data/restore-stage-$stamp && sudo mv /var/lib/maus-data/restore-stage-$stamp/openmausbot /var/lib/maus-data/openmausbot && sudo rmdir /var/lib/maus-data/restore-stage-$stamp && sudo chown -R omb:omb /var/lib/maus-data/openmausbot"; then
   maus_err "Error durante la extracción; devolviendo datos previos..."
   "${SSH[@]}" "$GUEST" "sudo rm -rf /var/lib/maus-data/openmausbot /var/lib/maus-data/restore-stage-$stamp && sudo mv /var/lib/maus-data/pre-restore-$stamp /var/lib/maus-data/openmausbot" || true

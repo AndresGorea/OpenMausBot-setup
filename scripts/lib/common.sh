@@ -133,7 +133,8 @@ maus_ensure_host_dirs() {
   maus_as_root install -d -m 0755 "$MAUS_ETC_DIR" "$MAUS_CACHE_DIR" "$MAUS_LOG_DIR" "$MAUS_IMAGES_DIR" "$MAUS_LIBEXEC_DIR"
   maus_as_root install -d -m 0700 "$MAUS_LIB_DIR" "$MAUS_SSH_DIR"
   if [[ -z $MAUS_ROOT_PREFIX && $EUID != 0 ]]; then
-    sudo chown -R "$(id -un):$(id -gn)" "$MAUS_LIB_DIR" "$MAUS_LOG_DIR" "$MAUS_CACHE_DIR" 2>/dev/null || true
+    sudo chown "$(id -un):$(id -gn)" "$MAUS_LIB_DIR" "$MAUS_LOG_DIR" "$MAUS_CACHE_DIR" 2>/dev/null || true
+    sudo chown -R "$(id -un):$(id -gn)" "$MAUS_SSH_DIR" "$MAUS_CACHE_DIR" 2>/dev/null || true
     sudo chmod 0700 "$MAUS_LIB_DIR" "$MAUS_SSH_DIR"
   fi
 }

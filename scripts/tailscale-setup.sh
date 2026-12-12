@@ -40,7 +40,7 @@ if [[ $ACTION == off ]]; then
   if [[ -z $MAUS_ROOT_PREFIX ]]; then
     maus_as_root systemctl disable --now maus-tunnel.service >/dev/null 2>&1 || true
   fi
-  rm -f "${MAUS_LIB_DIR}/tailscale-serve.configured"
+  maus_as_root rm -f "${MAUS_LIB_DIR}/tailscale-serve.configured"
   printf 'Tailscale Serve desactivado para Maus Home Server.\n'
   exit 0
 fi
@@ -68,7 +68,7 @@ if [[ -z $MAUS_ROOT_PREFIX ]]; then
   maus_as_root systemctl enable --now maus-tunnel.service
 fi
 maus_as_root tailscale serve --bg --https=443 "http://127.0.0.1:${HOST_TUNNEL_PORT}"
-touch "${MAUS_LIB_DIR}/tailscale-serve.configured"
+maus_as_root touch "${MAUS_LIB_DIR}/tailscale-serve.configured"
 
 printf 'Tailscale Serve configurado: https://%s -> http://127.0.0.1:%s\n' "$TAILSCALE_FQDN" "$HOST_TUNNEL_PORT"
 printf 'AVISO DE PRIVACIDAD: los certificados TLS públicos de Tailscale se registran en logs públicos de Certificate Transparency (CT), exponiendo el nombre del nodo (%s) aunque la red siga siendo privada.\n' "$TAILSCALE_FQDN"

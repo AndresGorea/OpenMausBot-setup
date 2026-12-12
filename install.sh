@@ -136,6 +136,7 @@ phase_done() { python3 "$STATE_PY" phase-done --file "$MAUS_STATE_FILE" --phase 
 phase_start() { python3 "$STATE_PY" phase-start --file "$MAUS_STATE_FILE" --phase "$1"; }
 phase_fail() { python3 "$STATE_PY" phase-fail --file "$MAUS_STATE_FILE" --phase "$1" --error "$2"; }
 phase_is_done() { python3 "$STATE_PY" phase-check --file "$MAUS_STATE_FILE" --phase "$1" >/dev/null 2>&1; }
+manifest_update() { maus_as_root python3 "$STATE_PY" manifest-update --file "$MAUS_MANIFEST_FILE" "$@"; }
 
 # 1. Instalar archivos de runtime fuera del checkout Git para independencia total.
 maus_info "Instalando scripts, plantillas y configuraciones en rutas del sistema..."
@@ -160,7 +161,7 @@ maus_as_root install -m 0755 "$SCRIPT_DIR/scripts/mausctl" "$MAUS_BIN_DIR/mausct
 
 maus_write_effective_config "$MAUS_CONF_FILE"
 
-python3 "$STATE_PY" manifest-update --file "$MAUS_MANIFEST_FILE" \
+manifest_update \
   --set "vm_name=$VM_NAME" \
   --set "vm_net_name=$VM_NET_NAME" \
   --set "vm_bridge=$VM_BRIDGE" \
@@ -197,7 +198,7 @@ if ! phase_is_done packages; then
   missing_pkgs=()
   for pkg in "${REQUIRED_PKGS[@]}"; do
     if command -v dpkg-query >/dev/null 2>&1 && dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null | grep -q 'install ok installed'; then
-      python3 "$STATE_PY" manifest-update --file "$MAUS_MANIFEST_FILE" --add-unique "preexisting_packages=$pkg"
+      manifest_update --add-unique "preexisting_packages=$pkg"
     else
       missing_pkgs+=("$pkg")
     fi
@@ -207,7 +208,7 @@ if ! phase_is_done packages; then
     maus_as_root apt-get update
     maus_as_root apt-get install -y --no-install-recommends "${missing_pkgs[@]}"
     for pkg in "${missing_pkgs[@]}"; do
-      python3 "$STATE_PY" manifest-update --file "$MAUS_MANIFEST_FILE" --add-unique "installed_packages=$pkg"
+      manifest_update --add-unique "installed_packages=$pkg"
     done
   fi
   # Rechequeo de rutas por si libvirt activó su red default.
@@ -328,7 +329,7 @@ if ! phase_is_done firewall; then
 
   for unit in maus-vm.service maus-guard-watchdog.service maus-guard-watchdog.timer maus-backup.service maus-tunnel.service; do
     maus_as_root install -m 0644 "$SCRIPT_DIR/config/$unit" "$MAUS_SYSTEMD_DIR/$unit"
-    python3 "$STATE_PY" manifest-update --file "$MAUS_MANIFEST_FILE" --add-unique "units=$unit"
+    manifest_update --add-unique "units=$unit"
   done
   tmp_btimer=$(mktemp)
   python3 "$RENDER_PY" template \
@@ -337,7 +338,7 @@ if ! phase_is_done firewall; then
     --var "BACKUP_CALENDAR=$BACKUP_CALENDAR"
   maus_as_root install -m 0644 "$tmp_btimer" "$MAUS_SYSTEMD_DIR/maus-backup.timer"
   rm -f "$tmp_btimer"
-  python3 "$STATE_PY" manifest-update --file "$MAUS_MANIFEST_FILE" --add-unique "units=maus-backup.timer"
+  manifest_update --add-unique "units=maus-backup.timer"
 
   if [[ -z $MAUS_ROOT_PREFIX ]]; then
     maus_as_root systemctl daemon-reload

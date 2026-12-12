@@ -58,9 +58,9 @@ done
 if [[ $ssh_ready != 1 ]]; then
   vm_state=$(maus_as_root virsh -c qemu:///system domstate "$VM_NAME" 2>/dev/null || echo "desconocido")
   maus_err "No se pudo conectar por SSH a $GUEST tras 300s (estado VM: $vm_state)."
-  if [[ -f "${MAUS_LOG_DIR}/vm-console.log" ]]; then
+  if maus_as_root test -f "${MAUS_LOG_DIR}/vm-console.log"; then
     maus_err "Últimas 40 líneas de consola serie (${MAUS_LOG_DIR}/vm-console.log):"
-    tail -n 40 "${MAUS_LOG_DIR}/vm-console.log" >&2 || true
+    maus_as_root tail -n 40 "${MAUS_LOG_DIR}/vm-console.log" >&2 || true
   fi
   phase_fail vm_boot "SSH de la VM no disponible"
   exit 1

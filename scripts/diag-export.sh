@@ -23,8 +23,8 @@ fi
 if [[ -f $MAUS_MANIFEST_FILE ]]; then
   cp "$MAUS_MANIFEST_FILE" "$WORK/manifest.json"
 fi
-if [[ -f "${MAUS_LOG_DIR}/vm-console.log" ]]; then
-  tail -n 200 "${MAUS_LOG_DIR}/vm-console.log" | redact_stream > "$WORK/vm-console.tail.log"
+if maus_as_root test -f "${MAUS_LOG_DIR}/vm-console.log"; then
+  maus_as_root tail -n 200 "${MAUS_LOG_DIR}/vm-console.log" | redact_stream > "$WORK/vm-console.tail.log"
 fi
 if [[ -f "${MAUS_LOG_DIR}/maus-homeserver.log" ]]; then
   tail -n 200 "${MAUS_LOG_DIR}/maus-homeserver.log" | redact_stream > "$WORK/host-installer.tail.log"

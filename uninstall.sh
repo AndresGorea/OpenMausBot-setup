@@ -110,10 +110,10 @@ if [[ -z $MAUS_ROOT_PREFIX ]]; then
 fi
 
 # Desactivar Tailscale Serve solo si lo configuró este proyecto.
-if [[ -f "$MAUS_LIB_DIR/tailscale-serve.configured" ]] && command -v tailscale >/dev/null 2>&1; then
+if maus_as_root test -f "$MAUS_LIB_DIR/tailscale-serve.configured" && command -v tailscale >/dev/null 2>&1; then
   maus_info "Retirando configuración de Tailscale Serve del puerto proxy..."
   maus_as_root tailscale serve --https=443 off >/dev/null 2>&1 || true
-  rm -f "$MAUS_LIB_DIR/tailscale-serve.configured"
+  maus_as_root rm -f "$MAUS_LIB_DIR/tailscale-serve.configured"
 fi
 
 V=(virsh -c qemu:///system)
