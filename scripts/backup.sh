@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Copias de seguridad pull-only cifradas con Restic desde el anfitrión hacia la VM.
-# El invitado nunca posee credenciales ni acceso de escritura al repositorio Restic.
-# Uso: mausctl backup [--init | --now | --verify | --list]
+# Encrypted pull-only Restic backups from the host against the isolated VM.
+# The guest never holds credentials or write access to the Restic repository.
+# Usage: mausctl backup [--init | --now | --verify | --list]
 set -euo pipefail
 
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
@@ -15,7 +15,7 @@ while [[ $# -gt 0 ]]; do
     --now) ACTION=now; shift ;;
     --verify) ACTION=verify; shift ;;
     --list) ACTION=list; shift ;;
-    *) maus_die "Uso: $0 [--init | --now | --verify | --list]" ;;
+    *) maus_die "Usage: $0 [--init | --now | --verify | --list]" ;;
   esac
 done
 
@@ -39,7 +39,7 @@ run_restic() {
 }
 
 ensure_restic_repo() {
-  command -v restic >/dev/null 2>&1 || maus_die "Falta 'restic' en el anfitrión."
+  command -v restic >/dev/null 2>&1 || maus_die "Missing 'restic' on host."
   maus_validate_abs_path "$BACKUP_REPO" BACKUP_REPO
   maus_as_root install -d -m 0700 "$(dirname -- "$BACKUP_REPO")"
   if ! maus_as_root test -f "$PASS_FILE"; then
@@ -50,7 +50,7 @@ ensure_restic_repo() {
     rm -f "$tmp_pass"
   fi
   if ! run_restic snapshots >/dev/null 2>&1; then
-    maus_info "Inicializando repositorio Restic cifrado en $BACKUP_REPO..."
+    maus_info "Initializing encrypted Restic repository at $BACKUP_REPO..."
     run_restic init
     maus_as_root chmod 0700 "$BACKUP_REPO" 2>/dev/null || true
   fi
@@ -79,7 +79,7 @@ ensure_restic_repo
 
 case "$ACTION" in
   init)
-    maus_info "Repositorio Restic listo en $BACKUP_REPO (contraseña en $PASS_FILE)."
+    maus_info "Restic repository ready at $BACKUP_REPO (password at $PASS_FILE)."
     exit 0
     ;;
   list)
@@ -92,22 +92,22 @@ case "$ACTION" in
     ;;
 esac
 
-# Verificar espacio disponible en el destino antes de iniciar backup.
+# Verify sufficient free space at destination before running backup.
 repo_parent=$(dirname -- "$BACKUP_REPO")
 avail_mb=$(maus_as_root df -Pm "$repo_parent" | awk 'END{print $4}')
 if (( avail_mb < 4096 )); then
-  write_status error "Espacio insuficiente en $repo_parent (${avail_mb} MiB)"
-  maus_die "Espacio insuficiente para backup en $repo_parent (${avail_mb} MiB < 4096 MiB)."
+  write_status error "Insufficient space in $repo_parent (${avail_mb} MiB)"
+  maus_die "Insufficient backup space in $repo_parent (${avail_mb} MiB < 4096 MiB)."
 fi
 
-# Verificar que la VM y su disco de datos están montados y no hay actualización activa.
+# Verify VM data disk is mounted and no update is currently active.
 "${SSH[@]}" "$GUEST" 'test -f /var/lib/maus-data/.maus-data-mounted' || {
-  write_status error "Disco de datos no montado en invitado"
-  maus_die "El disco de datos no está montado en el invitado; backup cancelado."
+  write_status error "Data disk not mounted inside guest"
+  maus_die "Data disk is not mounted inside guest; backup canceled."
 }
 if "${SSH[@]}" "$GUEST" 'test -e /var/lib/maus-data/.maus-maintenance/in-progress'; then
-  write_status deferred "Actualización OpenMausBot en curso"
-  maus_warn "Actualización OpenMausBot en curso en la VM; backup aplazado."
+  write_status deferred "OpenMausBot update in progress"
+  maus_warn "OpenMausBot update in progress inside VM; backup deferred."
   exit 0
 fi
 
@@ -120,13 +120,13 @@ cleanup_quiesce() {
 trap cleanup_quiesce EXIT
 
 if [[ $BACKUP_CONSISTENCY == quiesce ]]; then
-  maus_info "Deteniendo brevemente openmausbot para copia consistente..."
+  maus_info "Briefly stopping openmausbot for consistent backup..."
   "${SSH[@]}" "$GUEST" 'cd / && sudo runuser -u omb -- env -C /home/omb HOME=/home/omb XDG_RUNTIME_DIR=/run/user/$(id -u omb) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u omb)/bus systemctl --user stop openmausbot.service'
   stopped_for_quiesce=1
 fi
 
-maus_info "Transmitiendo datos cifrados por SSH hacia Restic..."
-# Cada patrón --exclude debe ir entrecomillado en POSIX para preservar espacios (p. ej. "Code Cache").
+maus_info "Streaming encrypted data over SSH into Restic..."
+# Each --exclude pattern must be POSIX single-quoted to preserve spaces (e.g. "Code Cache").
 EXCLUDE_ARGS=""
 for ex in "${EXCLUDES[@]}"; do
   EXCLUDE_ARGS+=" '${ex//\'/\'\\\'\'}'"
@@ -137,16 +137,16 @@ done
 cleanup_quiesce
 stopped_for_quiesce=0
 
-maus_info "Aplicando política de retención (d=$BACKUP_KEEP_DAILY, w=$BACKUP_KEEP_WEEKLY, m=$BACKUP_KEEP_MONTHLY)..."
+maus_info "Applying retention policy (d=$BACKUP_KEEP_DAILY, w=$BACKUP_KEEP_WEEKLY, m=$BACKUP_KEEP_MONTHLY)..."
 run_restic forget \
   --keep-daily "$BACKUP_KEEP_DAILY" \
   --keep-weekly "$BACKUP_KEEP_WEEKLY" \
   --keep-monthly "$BACKUP_KEEP_MONTHLY" \
   --prune >/dev/null
 
-maus_info "Verificando integridad parcial del repositorio..."
+maus_info "Verifying partial repository integrity..."
 run_restic check --read-data-subset=5% >/dev/null
 
-latest_id=$(run_restic snapshots --latest 1 --json | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d[0]["short_id"] if d else "")' 2>/dev/null || true)
-write_status ok "Backup cifrado y verificado correctamente" "$latest_id"
-printf 'Backup completado (snapshot %s).\n' "${latest_id:-ok}"
+snap_id=$(run_restic snapshots --latest 1 --json | python3 -c 'import json,sys; s=json.load(sys.stdin); print(s[-1].get("short_id","") if s else "")' 2>/dev/null || true)
+write_status ok "Encrypted backup completed and verified" "$snap_id"
+printf 'Backup completed (snapshot: %s).\n' "${snap_id:-ok}"

@@ -150,7 +150,7 @@ class RenderAndConfigTests(unittest.TestCase):
                 self.assertEqual(
                     out_file.read_text(encoding="utf-8"),
                     (ROOT / ref_rel).read_text(encoding="utf-8"),
-                    f"{tmpl_rel} y {ref_rel} difieren",
+                    f"{tmpl_rel} and {ref_rel} differ",
                 )
 
 

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Ejecutar DENTRO del contenedor de escritorio privado como usuario cua.
+# Executed INSIDE a private desktop container as user `cua`.
 set -euo pipefail
 
 [[ $(id -un) == cua && -d /home/cua/workspace ]] || {
-  echo 'Ejecutar únicamente dentro del escritorio privado como usuario cua.' >&2
+  echo 'Must run inside the private desktop container as user cua.' >&2
   exit 1
 }
 
@@ -21,7 +21,7 @@ case "$PROFILE" in
   multimedia) SELECTED=("${PKGS_BASIC[@]}" "${PKGS_MULTIMEDIA[@]}") ;;
   recommended) SELECTED=("${PKGS_BASIC[@]}" "${PKGS_OFFICE[@]}" "${PKGS_MULTIMEDIA[@]}") ;;
   *)
-    echo "Perfil inválido: $PROFILE (usa basic|office|dev|multimedia|recommended)" >&2
+    echo "Invalid profile: $PROFILE (use basic|office|dev|multimedia|recommended)" >&2
     exit 2
     ;;
 esac
@@ -37,25 +37,25 @@ if (( ${#missing[@]} > 0 )); then
   sudo apt-get update
   sudo apt-get install -y --no-install-recommends "${missing[@]}"
 else
-  echo "Todas las herramientas del perfil '$PROFILE' ya están instaladas."
+  echo "All tools in profile '$PROFILE' are already installed."
 fi
 
-# Reutilizar navegador oficial sin duplicarlo innecesariamente.
+# Reuse official browser if already present rather than duplicating it.
 for browser in chromium google-chrome google-chrome-stable firefox; do
   if command -v "$browser" >/dev/null 2>&1; then
-    echo "Navegador disponible: $browser"
+    echo "Available browser: $browser"
     break
   fi
 done
 
-# Persistir perfil y ayudante de reaplicación en el workspace durable.
+# Persist selected profile and reapply helper inside the durable workspace.
 printf '%s\n' "$PROFILE" > /home/cua/workspace/.maus-desktop-profile
 mkdir -p /home/cua/workspace/bin
 cat > /home/cua/workspace/bin/reapply-desktop-tools.sh <<'REAPPLY'
 #!/usr/bin/env bash
 set -euo pipefail
 profile=$(cat /home/cua/workspace/.maus-desktop-profile 2>/dev/null || echo recommended)
-echo "Para reinstalar el perfil '$profile' tras recrear el escritorio, ejecuta desde el anfitrión:"
-echo "  mausctl desktop-tools <NOMBRE_CONTENEDOR> $profile"
+echo "To reinstall profile '$profile' after recreating the desktop container, run on the host:"
+echo "  mausctl desktop-tools <CONTAINER_NAME> $profile"
 REAPPLY
 chmod 0755 /home/cua/workspace/bin/reapply-desktop-tools.sh

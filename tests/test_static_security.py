@@ -96,7 +96,7 @@ class StaticSecurityTests(unittest.TestCase):
 
     def test_shellcheck_if_installed(self) -> None:
         if not shutil.which("shellcheck"):
-            self.skipTest("shellcheck no instalado en este entorno")
+            self.skipTest("shellcheck not installed in this environment")
         for script in SHELL_FILES:
             res = subprocess.run(
                 ["shellcheck", "-x", "-S", "warning", str(script)],
@@ -217,6 +217,6 @@ if __name__ == "__main__":
             for e in errs:
                 print("ERROR:", e, file=sys.stderr)
             raise SystemExit(1)
-        print("Auditoría estática de secretos/PII/binarios limpia.")
+        print("Static secrets/PII/binary audit clean.")
         raise SystemExit(0)
     unittest.main(argv=[sys.argv[0], *rest])

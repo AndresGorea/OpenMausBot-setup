@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
-# Script auxiliar para ejecutar desde el ordenador cliente (NO dentro del anfitrión).
-# Abre un túnel SSH encadenado hacia el proxy Caddy TLS interno de la VM.
-# Uso: ./scripts/connect.sh usuario@servidor.example [ruta-remota] [puerto-local] [puerto-tunel-host]
+# Client-side SSH tunnel helper (run on your client machine, NOT on the host server).
+# Opens a chained SSH port forward to Caddy internal TLS inside the isolated VM.
+# Usage: ./scripts/connect.sh user@server.example [remote-repo-dir] [local-port] [host-tunnel-port]
 set -euo pipefail
 
-host=${1:?Indica usuario@servidor}
+host=${1:?Specify user@server}
 repo=${2:-}
 local_port=${3:-8443}
 remote_port=${4:-18799}
-[[ $host != -* && $host =~ ^[a-zA-Z0-9._@-]+$ ]] || { echo 'Destino SSH inválido.' >&2; exit 2; }
-[[ $local_port =~ ^[0-9]+$ && $remote_port =~ ^[0-9]+$ ]] || { echo 'Puerto inválido.' >&2; exit 2; }
+[[ $host != -* && $host =~ ^[a-zA-Z0-9._@-]+$ ]] || { echo 'Invalid SSH destination.' >&2; exit 2; }
+[[ $local_port =~ ^[0-9]+$ && $remote_port =~ ^[0-9]+$ ]] || { echo 'Invalid port number.' >&2; exit 2; }
 
 if [[ -n $repo ]]; then
-  [[ $repo =~ ^[a-zA-Z0-9._/-]+$ && $repo != -* ]] || { echo 'Ruta remota inválida.' >&2; exit 2; }
+  [[ $repo =~ ^[a-zA-Z0-9._/-]+$ && $repo != -* ]] || { echo 'Invalid remote repository path.' >&2; exit 2; }
   remote_cmd="bash ~/${repo}/scripts/tunnel.sh"
 else
-  # Preferir la instalación FHS del sistema y mantener respaldo en checkout si existe.
+  # Prefer the system FHS installation with fallback to ~/maus-homeserver checkout.
   remote_cmd="if [ -x /usr/local/libexec/maus-homeserver/tunnel.sh ]; then exec /usr/local/libexec/maus-homeserver/tunnel.sh; else exec bash ~/maus-homeserver/scripts/tunnel.sh; fi"
 fi
 

@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
-# Utilidades comunes de Maus Home Server.
+# Common utilities for Maus Home Server.
 #
-# Propósito:
-#   Define rutas FHS del sistema fuera del checkout Git, validación estricta
-#   de identificadores/rutas/puertos, bloqueos con flock, escrituras atómicas
-#   y registro sanitizado sin credenciales.
+# Purpose:
+#   Defines system FHS paths outside the Git checkout, strict validation for
+#   identifiers/paths/ports, flock locking, atomic writes, and redacted logging.
 #
-# Variables de entorno relevantes:
-#   MAUS_ROOT_PREFIX  Prefijo temporal para pruebas aisladas (por defecto vacío "/").
-#   MAUS_CODE_DIR     Directorio de código fuente o runtime (/usr/local/libexec/...).
+# Relevant environment variables:
+#   MAUS_ROOT_PREFIX  Temporary root prefix for isolated tests (empty "/" by default).
+#   MAUS_CODE_DIR     Source or installed runtime directory (/usr/local/libexec/...).
 
 if [[ -n ${MAUS_COMMON_LOADED:-} ]]; then
   return 0
@@ -16,7 +15,7 @@ fi
 MAUS_COMMON_LOADED=1
 export LC_ALL=C
 
-# Detectar carpeta de código instalada (/usr/local/libexec/maus-homeserver) o checkout origen.
+# Resolve installed runtime folder (/usr/local/libexec/maus-homeserver) or source checkout.
 maus_resolve_code_dir() {
   local lib_parent
   lib_parent=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
@@ -30,7 +29,7 @@ maus_resolve_code_dir() {
 MAUS_CODE_DIR=${MAUS_CODE_DIR:-$(maus_resolve_code_dir)}
 MAUS_ROOT_PREFIX=${MAUS_ROOT_PREFIX:-}
 
-# Rutas FHS oficiales del proyecto (fuera del checkout Git).
+# Official FHS paths used outside the Git repository.
 MAUS_ETC_DIR="${MAUS_ROOT_PREFIX}/etc/maus-homeserver"
 MAUS_LIB_DIR="${MAUS_ROOT_PREFIX}/var/lib/maus-homeserver"
 MAUS_CACHE_DIR="${MAUS_ROOT_PREFIX}/var/cache/maus-homeserver"
@@ -55,8 +54,8 @@ export MAUS_CODE_DIR MAUS_ROOT_PREFIX MAUS_ETC_DIR MAUS_LIB_DIR MAUS_CACHE_DIR \
   MAUS_SYSTEMD_DIR MAUS_SSH_DIR MAUS_SSH_KEY MAUS_KNOWN_HOSTS MAUS_STATE_FILE \
   MAUS_MANIFEST_FILE MAUS_CONF_FILE MAUS_LOG_FILE MAUS_LOCK_FILE
 
-# Ejecuta un comando con privilegios de root mediante sudo cuando EUID != 0.
-# En pruebas aisladas (MAUS_ROOT_PREFIX definido) ejecuta sin sudo.
+# Run a command with root privileges via sudo when EUID != 0.
+# Under isolated tests (MAUS_ROOT_PREFIX set), run directly without sudo.
 maus_as_root() {
   if [[ -n $MAUS_ROOT_PREFIX ]]; then
     "$@"
@@ -67,14 +66,14 @@ maus_as_root() {
   fi
 }
 
-# Redacta tokens API y pares clave=valor sensibles de flujos de log/error.
+# Redact API tokens and sensitive key=value pairs from log and error streams.
 maus_redact() {
   sed -E \
-    -e 's/(ghp_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+|sk-[A-Za-z0-9_-]+|xai-[A-Za-z0-9_-]+)/[REDACTADO]/g' \
-    -e 's/(password|passwd|token|secret|api[_-]?key)=([^[:space:]]+)/\1=[REDACTADO]/Ig'
+    -e 's/(ghp_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+|sk-[A-Za-z0-9_-]+|xai-[A-Za-z0-9_-]+)/[REDACTED]/g' \
+    -e 's/(password|passwd|token|secret|api[_-]?key)=([^[:space:]]+)/\1=[REDACTED]/Ig'
 }
 
-# Emite una línea con marca temporal UTC a stderr y la añade al log si tiene escritura.
+# Emit a UTC-timestamped line to stderr and append to the log file when writable.
 maus_log() {
   local level=$1
   shift
@@ -97,28 +96,28 @@ maus_die() {
   exit 1
 }
 
-# Valida identificadores seguros (máx. 63 caracteres alfanuméricos, '.', '_' o '-').
+# Validate safe identifiers (max 63 alphanumeric chars plus '.', '_', or '-').
 maus_validate_ident() {
   local val=$1
-  local label=${2:-identificador}
-  [[ $val =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$ ]] || maus_die "Valor inválido para $label: $val"
+  local label=${2:-identifier}
+  [[ $val =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$ ]] || maus_die "Invalid value for $label: $val"
 }
 
-# Valida rutas absolutas sin recorrido '..' ni metacaracteres de shell.
+# Validate absolute paths without '..' traversal or shell metacharacters.
 maus_validate_abs_path() {
   local val=$1
-  local label=${2:-ruta}
-  [[ $val == /* && $val != *".."* && $val =~ ^[a-zA-Z0-9/._-]+$ ]] || maus_die "Ruta absoluta inválida para $label: $val"
+  local label=${2:-path}
+  [[ $val == /* && $val != *".."* && $val =~ ^[a-zA-Z0-9/._-]+$ ]] || maus_die "Invalid absolute path for $label: $val"
 }
 
-# Valida puertos TCP/UDP no privilegiados dentro del rango 1024-65535.
+# Validate unprivileged TCP/UDP port numbers in the 1024-65535 range.
 maus_validate_port() {
   local val=$1
-  local label=${2:-puerto}
-  [[ $val =~ ^[0-9]+$ ]] && (( val >= 1024 && val <= 65535 )) || maus_die "Puerto inválido (1024-65535) para $label: $val"
+  local label=${2:-port}
+  [[ $val =~ ^[0-9]+$ ]] && (( val >= 1024 && val <= 65535 )) || maus_die "Invalid port (1024-65535) for $label: $val"
 }
 
-# Adquiere un bloqueo exclusivo no bloqueante (FD 9) para serializar cambios de estado.
+# Acquire a non-blocking exclusive flock lock (FD 9) to serialize state transitions.
 maus_acquire_lock() {
   local lock_path=${1:-$MAUS_LOCK_FILE}
   local lock_dir
@@ -128,11 +127,11 @@ maus_acquire_lock() {
   fi
   exec 9>"$lock_path"
   if ! flock -n 9; then
-    maus_die "Ya hay otra operación de Maus Home Server en ejecución (bloqueo en $lock_path)."
+    maus_die "Another Maus Home Server operation is already running (lock at $lock_path)."
   fi
 }
 
-# Escribe stdin de forma atómica en el archivo destino con permisos explícitos.
+# Atomically write stdin to the target file with explicit POSIX permissions.
 maus_atomic_write() {
   local target=$1
   local mode=${2:-0644}
@@ -146,9 +145,9 @@ maus_atomic_write() {
   rm -f "$tmp"
 }
 
-# Asegura la existencia y permisos FHS de los directorios operativos del anfitrión.
-# Si se ejecuta como administrador con sudo, otorga propiedad de ssh/cache/log al usuario invocador
-# para evitar fallos al actualizar state.json o cachés sin ser root.
+# Ensure host FHS runtime directories and permissions exist.
+# When run by a non-root admin via sudo, grant ownership of ssh/cache/log dirs
+# to the invoking user so non-root state updates and caches remain writable.
 maus_ensure_host_dirs() {
   maus_as_root install -d -m 0755 "$MAUS_ETC_DIR" "$MAUS_CACHE_DIR" "$MAUS_LOG_DIR" "$MAUS_IMAGES_DIR" "$MAUS_LIBEXEC_DIR"
   maus_as_root install -d -m 0700 "$MAUS_LIB_DIR" "$MAUS_SSH_DIR"

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Gestión atómica del estado de instalación y del manifiesto persistente."""
+"""Atomic management of installation state and persistent deployment manifest."""
 
 from __future__ import annotations
 
@@ -30,24 +30,24 @@ PHASES = [
 
 
 def utc_now() -> str:
-    """Devuelve la marca temporal UTC actual en formato ISO-8601 compacto (``Z``)."""
+    """Return the current UTC timestamp in compact ISO-8601 format (``Z``)."""
     return dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def read_json(path: pathlib.Path, default: dict) -> dict:
-    """Lee un archivo JSON o devuelve una copia superficial de ``default`` si no existe."""
+    """Read a JSON file or return a shallow copy of ``default`` if missing."""
     if not path.exists():
         return dict(default)
     return json.loads(path.read_text(encoding="utf-8"))
 
 
 def write_json_atomic(path: pathlib.Path, data: dict, mode: int = 0o644) -> None:
-    """Escribe un objeto JSON de forma atómica usando ``mkstemp`` en el mismo directorio y ``os.replace``.
+    """Atomically write a JSON object using ``mkstemp`` in the target directory and ``os.replace``.
 
     Args:
-        path: Ruta destino final.
-        data: Estructura serializable a JSON.
-        mode: Permisos POSIX finales tras crear el archivo temporal.
+        path: Final destination file path.
+        data: JSON-serializable mapping.
+        mode: POSIX permissions applied before replacing the target file.
     """
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp_name = tempfile.mkstemp(dir=str(path.parent), prefix=f".{path.name}.")
@@ -64,7 +64,7 @@ def write_json_atomic(path: pathlib.Path, data: dict, mode: int = 0o644) -> None
 
 
 def default_state() -> dict:
-    """Estructura inicial de ``state.json`` para instalación reanudable."""
+    """Return the initial ``state.json`` structure for resumable installation."""
     return {
         "schema_version": 2,
         "completed_phases": [],
@@ -75,7 +75,7 @@ def default_state() -> dict:
 
 
 def default_manifest() -> dict:
-    """Estructura inicial de ``manifest.json`` usada para inventario y desinstalación."""
+    """Return the initial ``manifest.json`` structure used for inventory and uninstall."""
     return {
         "schema_version": 2,
         "project": "maus-homeserver",
@@ -101,7 +101,7 @@ def default_manifest() -> dict:
 
 
 def cmd_phase_done(args: argparse.Namespace) -> int:
-    """Marca ``args.phase`` como completada y limpia ``last_error`` en ``state.json``."""
+    """Mark ``args.phase`` as completed and clear ``last_error`` in ``state.json``."""
     path = pathlib.Path(args.file)
     data = read_json(path, default_state())
     completed = list(data.get("completed_phases") or [])
@@ -116,7 +116,7 @@ def cmd_phase_done(args: argparse.Namespace) -> int:
 
 
 def cmd_phase_start(args: argparse.Namespace) -> int:
-    """Registra ``args.phase`` como fase en curso en ``state.json``."""
+    """Record ``args.phase`` as the currently active phase in ``state.json``."""
     path = pathlib.Path(args.file)
     data = read_json(path, default_state())
     data["current_phase"] = args.phase
@@ -126,7 +126,7 @@ def cmd_phase_start(args: argparse.Namespace) -> int:
 
 
 def cmd_phase_fail(args: argparse.Namespace) -> int:
-    """Registra fallo y mensaje diagnóstico asociado a ``args.phase`` en ``state.json``."""
+    """Record a failure and diagnostic message for ``args.phase`` in ``state.json``."""
     path = pathlib.Path(args.file)
     data = read_json(path, default_state())
     data["current_phase"] = args.phase
@@ -137,14 +137,14 @@ def cmd_phase_fail(args: argparse.Namespace) -> int:
 
 
 def cmd_phase_check(args: argparse.Namespace) -> int:
-    """Devuelve código ``0`` si ``args.phase`` ya consta en ``completed_phases``, ``1`` en caso contrario."""
+    """Return ``0`` if ``args.phase`` is present in ``completed_phases``, else ``1``."""
     path = pathlib.Path(args.file)
     data = read_json(path, default_state())
     return 0 if args.phase in (data.get("completed_phases") or []) else 1
 
 
 def cmd_manifest_update(args: argparse.Namespace) -> int:
-    """Actualiza campos escalares (``--set``) o listas sin duplicados (``--add-unique``) en ``manifest.json``."""
+    """Update scalar fields (``--set``) or deduplicated list fields (``--add-unique``) in ``manifest.json``."""
     path = pathlib.Path(args.file)
     data = read_json(path, default_manifest())
     if not data.get("installed_at"):
@@ -152,12 +152,12 @@ def cmd_manifest_update(args: argparse.Namespace) -> int:
     data["updated_at"] = utc_now()
     for item in args.set or []:
         if "=" not in item:
-            raise ValueError(f"Parámetro --set inválido: {item}")
+            raise ValueError(f"Invalid --set parameter: {item}")
         k, v = item.split("=", 1)
         data[k] = v
     for item in args.add_unique or []:
         if "=" not in item:
-            raise ValueError(f"Parámetro --add-unique inválido: {item}")
+            raise ValueError(f"Invalid --add-unique parameter: {item}")
         k, v = item.split("=", 1)
         cur = list(data.get(k) or [])
         if v and v not in cur:
@@ -168,7 +168,7 @@ def cmd_manifest_update(args: argparse.Namespace) -> int:
 
 
 def cmd_manifest_get(args: argparse.Namespace) -> int:
-    """Imprime un campo escalar o los elementos de una lista del manifiesto."""
+    """Print a scalar field or each element of a list field from the manifest."""
     path = pathlib.Path(args.file)
     if not path.exists():
         return 1
@@ -183,8 +183,8 @@ def cmd_manifest_get(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """Construye el analizador de subcomandos para estado y manifiesto."""
-    p = argparse.ArgumentParser(description="Gestor de estado y manifiesto de Maus Home Server")
+    """Build the CLI subcommand parser for state and manifest operations."""
+    p = argparse.ArgumentParser(description="Maus Home Server state and manifest manager")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     for name in ("phase-done", "phase-start", "phase-check"):
@@ -209,7 +209,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main() -> int:
-    """Punto de entrada CLI del gestor atómico de estado y manifiesto."""
+    """CLI entry point for the atomic state and manifest manager."""
     args = build_parser().parse_args()
     dispatch = {
         "phase-done": cmd_phase_done,

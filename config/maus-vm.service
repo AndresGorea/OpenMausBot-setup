@@ -1,5 +1,5 @@
 [Unit]
-Description=Maus Home Server VM (aplica aislamiento nftables antes de iniciar)
+Description=Maus Home Server VM (enforces nftables isolation before startup)
 After=network-online.target libvirtd.service virtqemud.service virtnetworkd.service nftables.service
 Wants=network-online.target
 

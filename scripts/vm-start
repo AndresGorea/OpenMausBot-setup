@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Arranque fail-closed: aplica reglas nftables antes de iniciar red y VM.
+# Fail-closed VM startup: validate and load nftables inet maus_guard before starting network or VM.
 set -euo pipefail
 export LC_ALL=C
 
@@ -26,7 +26,7 @@ if [[ -f $CONF_FILE ]]; then
   done < <(grep -E '^(VM_NET_NAME|VM_NAME)=' "$CONF_FILE" || true)
 fi
 
-[[ -f $NFT_FILE ]] || { echo "Falta $NFT_FILE; abortando arranque por seguridad." >&2; exit 1; }
+[[ -f $NFT_FILE ]] || { echo "Missing $NFT_FILE; aborting VM start for safety." >&2; exit 1; }
 "$NFT_BIN" -c -f "$NFT_FILE"
 "$NFT_BIN" -f "$NFT_FILE"
 "$NFT_BIN" list table inet maus_guard >/dev/null

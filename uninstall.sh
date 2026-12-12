@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Desinstalador seguro guiado por manifiesto (/etc/maus-homeserver/manifest.json).
-# Conserva por defecto el disco persistente data.qcow2 y los backups Restic (--keep-data);
-# solo elimina datos si el usuario pasa explícitamente --purge-data y confirma.
+# Manifest-driven safe uninstaller (/etc/maus-homeserver/manifest.json).
+# Preserves data.qcow2 and Restic backups by default (--keep-data);
+# only deletes persistent user data when --purge-data and explicit confirmation are provided.
 set -euo pipefail
 
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
@@ -18,18 +18,18 @@ AUTO_YES=0
 
 usage() {
   cat <<'USAGE'
-Uso: ./uninstall.sh [--plan | --keep-data | --purge-data] [opciones]
+Usage: ./uninstall.sh [--plan | --keep-data | --purge-data] [options]
 
-Modos:
-  --plan                   Simula qué recursos eliminaría sin tocar el sistema.
-  --keep-data              Elimina VM, red, firewall y servicios conservando data.qcow2 y backups (predeterminado).
-  --purge-data             Elimina TODO, incluido disco de datos y backups locales (requiere confirmación).
+Modes:
+  --plan                   Simulate which resources would be removed without modifying the system.
+  --keep-data              Remove VM, network, firewall, and services while keeping data.qcow2 and backups (default).
+  --purge-data             Remove EVERYTHING, including data disk and local backups (requires confirmation).
 
-Opciones:
-  --confirm-purge          Confirmación explícita no interactiva para --purge-data.
-  --remove-packages        Simula y elimina solo paquetes APT instalados por Maus Home Server sin dependientes.
-  --yes                    Aceptar confirmación en operaciones no destructivas.
-  -h, --help               Mostrar esta ayuda.
+Options:
+  --confirm-purge          Explicit non-interactive confirmation for --purge-data.
+  --remove-packages        Simulate and remove only APT packages installed by Maus Home Server with no reverse deps.
+  --yes                    Accept confirmation prompts for non-destructive steps.
+  -h, --help               Show this help message.
 USAGE
 }
 
@@ -47,7 +47,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ -z $MAUS_ROOT_PREFIX && $EUID == 0 ]]; then
-  maus_die "Ejecuta ./uninstall.sh como usuario normal con sudo, no directamente como root."
+  maus_die "Run ./uninstall.sh as a normal user with sudo, not directly as root."
 fi
 
 maus_init_config ""
@@ -72,28 +72,28 @@ mapfile -t MANIFEST_INSTALLED_PKGS < <(manifest_get installed_packages)
 UNITS=(maus-tunnel.service maus-backup.timer maus-backup.service maus-guard-watchdog.timer maus-guard-watchdog.service maus-vm.service)
 
 if [[ $SIMULATE == 1 ]]; then
-  printf '=== Simulación de desinstalación (sin cambios) ===\n'
-  printf 'Modo: %s\n' "$MODE"
-  printf 'Unidades systemd a detener/eliminar: %s\n' "${UNITS[*]}"
-  printf 'VM a apagar y desdefinir (sin borrar storage): %s\n' "$VM_NAME"
-  printf 'Red libvirt a detener y eliminar: %s\n' "$VM_NET_NAME"
-  printf 'Tabla nftables exclusiva a eliminar: inet maus_guard\n'
-  printf 'Disco sistema / semilla a eliminar: %s, %s/seed.iso\n' "$SYS_DISK" "$MAUS_IMAGES_DIR"
+  printf '=== Uninstall Plan (dry run, no changes) ===\n'
+  printf 'Mode: %s\n' "$MODE"
+  printf 'systemd units to stop/remove: %s\n' "${UNITS[*]}"
+  printf 'VM to stop and undefine (storage kept separate): %s\n' "$VM_NAME"
+  printf 'libvirt network to stop and remove: %s\n' "$VM_NET_NAME"
+  printf 'Dedicated nftables table to delete: inet maus_guard\n'
+  printf 'System disk / seed ISO to remove: %s, %s/seed.iso\n' "$SYS_DISK" "$MAUS_IMAGES_DIR"
   if [[ $MODE == purge ]]; then
-    printf 'ATENCIÓN (--purge-data): SE ELIMINARÁN %s y %s\n' "$DATA_DISK" "$BACKUP_REPO"
+    printf 'WARNING (--purge-data): WILL PERMANENTLY DELETE %s and %s\n' "$DATA_DISK" "$BACKUP_REPO"
   else
-    printf 'Conservado (--keep-data): %s y %s\n' "$DATA_DISK" "$BACKUP_REPO"
+    printf 'Preserved (--keep-data): %s and %s\n' "$DATA_DISK" "$BACKUP_REPO"
   fi
   exit 0
 fi
 
 if [[ $MODE == purge && $CONFIRM_PURGE != 1 ]]; then
   if [[ -t 0 && $AUTO_YES != 1 ]]; then
-    printf 'ATENCIÓN: --purge-data eliminará permanentemente:\n  - %s\n  - %s\n' "$DATA_DISK" "$BACKUP_REPO"
-    read -r -p "Escribe BORRAR_DATOS exactamente para confirmar: " ans
-    [[ $ans == "BORRAR_DATOS" ]] || maus_die "Desinstalación cancelada; datos preservados."
+    printf 'WARNING: --purge-data will permanently delete:\n  - %s\n  - %s\n' "$DATA_DISK" "$BACKUP_REPO"
+    read -r -p "Type DELETE_DATA exactly to confirm: " ans
+    [[ $ans == "DELETE_DATA" ]] || maus_die "Uninstall canceled; data preserved."
   else
-    maus_die "--purge-data requiere --confirm-purge en modo no interactivo."
+    maus_die "--purge-data requires --confirm-purge in non-interactive mode."
   fi
 fi
 
@@ -101,7 +101,7 @@ if [[ -z $MAUS_ROOT_PREFIX ]]; then
   sudo -v
 fi
 
-maus_info "Deteniendo y deshabilitando servicios propios de Maus Home Server..."
+maus_info "Stopping and disabling Maus Home Server systemd units..."
 for u in "${UNITS[@]}"; do
   if [[ -z $MAUS_ROOT_PREFIX ]]; then
     maus_as_root systemctl disable --now "$u" >/dev/null 2>&1 || true
@@ -112,37 +112,37 @@ if [[ -z $MAUS_ROOT_PREFIX ]]; then
   maus_as_root systemctl daemon-reload || true
 fi
 
-# Desactivar Tailscale Serve solo si lo configuró este proyecto.
+# Disable Tailscale Serve only if configured by this project.
 if maus_as_root test -f "$MAUS_LIB_DIR/tailscale-serve.configured" && command -v tailscale >/dev/null 2>&1; then
-  maus_info "Retirando configuración de Tailscale Serve del puerto proxy..."
+  maus_info "Removing Tailscale Serve configuration from proxy port..."
   maus_as_root tailscale serve --https=443 off >/dev/null 2>&1 || true
   maus_as_root rm -f "$MAUS_LIB_DIR/tailscale-serve.configured"
 fi
 
 V=(virsh -c qemu:///system)
 if command -v virsh >/dev/null 2>&1 && maus_as_root "${V[@]}" dominfo "$VM_NAME" >/dev/null 2>&1; then
-  maus_info "Apagando VM '$VM_NAME'..."
+  maus_info "Shutting down VM '$VM_NAME'..."
   if [[ -x "$MAUS_SBIN_DIR/maus-vm-stop" ]]; then
     maus_as_root "$MAUS_SBIN_DIR/maus-vm-stop" --force --timeout 45 || true
   else
     maus_as_root "${V[@]}" destroy "$VM_NAME" >/dev/null 2>&1 || true
   fi
-  maus_info "Desdefiniendo VM '$VM_NAME' (sin borrar discos automáticamente)..."
+  maus_info "Undefining VM '$VM_NAME' (keeping disks untouched)..."
   maus_as_root "${V[@]}" undefine "$VM_NAME" --nvram >/dev/null 2>&1 || maus_as_root "${V[@]}" undefine "$VM_NAME" >/dev/null 2>&1 || true
 fi
 
 if command -v virsh >/dev/null 2>&1 && maus_as_root "${V[@]}" net-info "$VM_NET_NAME" >/dev/null 2>&1; then
-  maus_info "Deteniendo y eliminando red virtual '$VM_NET_NAME'..."
+  maus_info "Stopping and removing virtual network '$VM_NET_NAME'..."
   maus_as_root "${V[@]}" net-destroy "$VM_NET_NAME" >/dev/null 2>&1 || true
   maus_as_root "${V[@]}" net-undefine "$VM_NET_NAME" >/dev/null 2>&1 || true
 fi
 
 if command -v nft >/dev/null 2>&1 && maus_as_root nft list table inet maus_guard >/dev/null 2>&1; then
-  maus_info "Eliminando tabla dedicada inet maus_guard..."
+  maus_info "Deleting dedicated nftables table inet maus_guard..."
   maus_as_root nft delete table inet maus_guard >/dev/null 2>&1 || true
 fi
 
-# Validar rutas antes de eliminar archivos de runtime.
+# Validate runtime paths before removing installed binaries and caches.
 for p in "$MAUS_SBIN_DIR/maus-vm-start" "$MAUS_SBIN_DIR/maus-vm-stop" "$MAUS_SBIN_DIR/maus-guard-watchdog" "$MAUS_BIN_DIR/mausctl"; do
   maus_as_root rm -f "$p"
 done
@@ -150,12 +150,12 @@ maus_as_root rm -f "$SYS_DISK" "$MAUS_IMAGES_DIR/seed.iso"
 maus_as_root rm -rf "$MAUS_CACHE_DIR" "$MAUS_LIBEXEC_DIR"
 
 if [[ $MODE == purge ]]; then
-  maus_info "Eliminando disco de datos, backups, claves, estado y configuración..."
+  maus_info "Deleting data disk, backups, keys, state, and configuration..."
   maus_as_root rm -f "$DATA_DISK"
   maus_validate_abs_path "$BACKUP_REPO" BACKUP_REPO
   maus_as_root rm -rf "$BACKUP_REPO" "$MAUS_IMAGES_DIR" "$MAUS_LIB_DIR" "$MAUS_ETC_DIR" "$MAUS_LOG_DIR"
 else
-  maus_info "Conservando datos persistentes en $DATA_DISK y backups en $BACKUP_REPO."
+  maus_info "Preserving persistent data at $DATA_DISK and backups at $BACKUP_REPO."
   maus_as_root rm -f "$MAUS_STATE_FILE" "$MAUS_MANIFEST_FILE"
 fi
 
@@ -172,13 +172,13 @@ if [[ $REMOVE_PKGS == 1 ]] && (( ${#MANIFEST_INSTALLED_PKGS[@]} > 0 )); then
     safe_remove+=("$pkg")
   done
   if (( ${#safe_remove[@]} > 0 )); then
-    maus_info "Simulando retirada segura de paquetes propios: ${safe_remove[*]}"
+    maus_info "Simulating safe removal of project-installed packages: ${safe_remove[*]}"
     if maus_as_root apt-get --simulate remove "${safe_remove[@]}" >/dev/null 2>&1; then
       maus_as_root apt-get remove -y "${safe_remove[@]}"
     else
-      maus_warn "La simulación de apt-get detectó conflictos; paquetes conservados por seguridad."
+      maus_warn "apt-get simulation detected conflicts; keeping packages for safety."
     fi
   fi
 fi
 
-printf 'Desinstalación (%s) completada.\n' "$MODE"
+printf 'Uninstall (%s) completed.\n' "$MODE"

@@ -4,7 +4,7 @@
     skip_install_trust
 }
 
-# Acceso principal cifrado TLS (para túnel SSH o acceso loopback autenticado).
+# Primary encrypted TLS listener (for SSH tunnel or authenticated loopback access).
 https://localhost:{{CLIENT_HTTPS_PORT}} {
     bind 127.0.0.1
     tls internal {
@@ -21,7 +21,7 @@ https://localhost:{{CLIENT_HTTPS_PORT}} {
 {{WEBHOOK_DIRECTIVE}}
     }
     handle {
-        # Forzar X-Forwarded-Proto y X-Forwarded-For para que OpenMausBot exija emparejamiento.
+        # Inject X-Forwarded-Proto and preserve X-Forwarded-For so OpenMausBot enforces pairing.
         reverse_proxy 127.0.0.1:8799 {
             header_up X-Forwarded-Proto https
             header_up -Accept-Encoding

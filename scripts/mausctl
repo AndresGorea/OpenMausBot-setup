@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# CLI unificado de administración de Maus Home Server.
+# Unified administration CLI for Maus Home Server (/usr/local/bin/mausctl).
 set -euo pipefail
 
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
@@ -11,31 +11,31 @@ source "$SCRIPT_DIR/ssh-common.sh"
 
 usage() {
   cat <<'USAGE'
-Uso: mausctl <subcomando> [argumentos]
+Usage: mausctl <subcommand> [arguments]
 
-Subcomandos disponibles:
-  status                         Estado de VM, red, contenedores, RAM, disco y HTTPS
-  doctor                         Diagnóstico completo con recomendaciones de reparación
-  start                          Aplica firewall y arranca la VM
-  stop [--force]                 Apaga ordenadamente la VM
-  restart                        Reinicia ordenadamente la VM
-  console                        Conecta a la consola serie de la VM (Ctrl+] para salir)
-  guest [comando...]             Abre shell o ejecuta comando administrativo en la VM
-  pair [--phone|--label NOMBRE]  Genera código de emparejamiento OpenMausBot
-  unlock                         Desbloquea disco LUKS2 (perfil strict) y arranca servicios
-  cert-export [archivo.crt]      Exporta únicamente el certificado público CA de Caddy
-  connect usuario@servidor       Abre túnel SSH desde cliente remoto hacia HTTPS
+Available subcommands:
+  status                         Show host, VM, network, container, RAM, disk, and HTTPS status
+  doctor                         Run full health diagnostics with remediation hints
+  start                          Load fail-closed firewall rules and start the VM
+  stop [--force]                 Gracefully shut down the VM (or force off with --force)
+  restart                        Gracefully restart the VM
+  console                        Attach to the VM serial console (Ctrl+] to exit)
+  guest [command...]             Open an admin shell or run a command inside the VM
+  pair [--phone|--label NAME]    Generate an OpenMausBot pairing code
+  unlock                         Unlock the LUKS2 data disk (strict profile) and start services
+  cert-export [file.crt]         Export Caddy's public root CA certificate only
+  connect user@server            Open a client-side SSH tunnel toward private HTTPS
   update [now|check|rollback|logs|pause|enable]
-                                 Gestiona actualizaciones de OpenMausBot
+                                 Manage OpenMausBot release updates
   backup [--init|--now|--verify|--list]
-                                 Gestiona backups cifrados Restic
+                                 Manage encrypted pull-only Restic backups
   restore [--snapshot ID] [--yes]
-                                 Restaura datos desde Restic
-  desktop-tools CONTENEDOR [PERFIL]
-                                 Instala perfil de utilidades en escritorio cua
-  tailscale [apply|status|off]   Gestiona Tailscale Serve en el anfitrión
-  diag-export [salida.tar.gz]    Exporta informe diagnóstico sanitizado sin secretos
-  uninstall [opciones]           Ejecuta el desinstalador seguro
+                                 Restore OpenMausBot data from a Restic snapshot
+  desktop-tools CONTAINER [PROFILE]
+                                 Install an app profile inside a cua desktop container
+  tailscale [apply|status|off]   Manage Tailscale Serve on the host
+  diag-export [output.tar.gz]    Export a sanitized diagnostic bundle without secrets
+  uninstall [options]            Run the manifest-driven safe uninstaller
 USAGE
 }
 
@@ -58,14 +58,14 @@ case "$cmd" in
   pair)
     quoted_args=""
     for arg in "$@"; do
-      [[ $arg =~ ^[a-zA-Z0-9._:/=\ -]+$ ]] || maus_die "Argumento inválido en pair: $arg"
+      [[ $arg =~ ^[a-zA-Z0-9._:/=\ -]+$ ]] || maus_die "Invalid argument for pair: $arg"
       quoted_args+=$(printf '%q ' "$arg")
     done
     exec "${SSH[@]}" -t "$GUEST" "cd / && sudo runuser -u omb -- env -C /home/omb XDG_RUNTIME_DIR=/run/user/\$(id -u omb) podman exec -it openmausbot openmausbot pair ${quoted_args}"
     ;;
   unlock)
     if [[ -t 0 ]]; then
-      read -r -s -p "Frase de paso LUKS2 para disco de datos: " pass
+      read -r -s -p "LUKS2 passphrase for data disk: " pass
       printf '\n' >&2
       printf '%s' "$pass" | "${SSH[@]}" "$GUEST" 'sudo env MAUS_PASSPHRASE_STDIN=1 /usr/local/libexec/maus-homeserver/unlock-data.sh'
       unset pass
@@ -76,7 +76,7 @@ case "$cmd" in
   cert-export)
     if [[ $# -ge 1 ]]; then
       bash "$SCRIPT_DIR/cert.sh" > "$1"
-      printf 'Certificado público guardado en %s\n' "$1"
+      printf 'Public CA certificate saved to %s\n' "$1"
     else
       exec bash "$SCRIPT_DIR/cert.sh"
     fi

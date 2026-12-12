@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Manage OpenMausBot release updates inside the guest VM.
 set -euo pipefail
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=ssh-common.sh
@@ -24,7 +25,7 @@ case "${1:-now}" in
     exec "${SSH[@]}" "$GUEST" 'sudo systemctl enable --now maus-update.timer'
     ;;
   *)
-    echo 'Uso: scripts/update.sh [now|check|rollback|logs|pause|enable]' >&2
+    echo 'Usage: scripts/update.sh [now|check|rollback|logs|pause|enable]' >&2
     exit 2
     ;;
 esac

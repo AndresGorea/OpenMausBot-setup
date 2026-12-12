@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Parámetros comunes SSH hacia la máquina virtual administrada.
+# Common SSH connection parameters for managing the isolated guest VM.
 
 LIB_COMMON_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=lib/common.sh

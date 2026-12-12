@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Desbloquea el disco de datos LUKS2 en perfil strict y levanta servicios en la VM.
+# Unlock the LUKS2 data disk (strict profile) and start OpenMausBot + Caddy inside the VM.
 set -euo pipefail
-[[ $EUID == 0 && $(hostname -s) == maus ]] || { echo 'Solo dentro del invitado maus.' >&2; exit 1; }
+[[ $EUID == 0 && $(hostname -s) == maus ]] || { echo 'Must run inside the maus guest.' >&2; exit 1; }
 cd /
 
 DATA_DEV=/dev/disk/by-id/virtio-MAUS_DATA
 DATA_MOUNT=/var/lib/maus-data
-[[ -e $DATA_DEV ]] || { echo "Falta $DATA_DEV" >&2; exit 1; }
+[[ -e $DATA_DEV ]] || { echo "Missing $DATA_DEV" >&2; exit 1; }
 
 if [[ ! -e /dev/mapper/maus-data ]]; then
   if [[ ${MAUS_PASSPHRASE_STDIN:-0} == 1 ]]; then
@@ -32,11 +32,11 @@ systemctl restart caddy
 
 for _ in $(seq 1 30); do
   if curl -fsS --max-time 3 http://127.0.0.1:8799/api/health | grep -q openmausbot; then
-    echo "Almacenamiento descifrado y OpenMausBot operativo."
+    echo "Storage unlocked and OpenMausBot operational."
     exit 0
   fi
   sleep 2
 done
 
-echo 'Almacenamiento montado pero OpenMausBot no respondió a tiempo.' >&2
+echo 'Storage mounted, but OpenMausBot did not become healthy in time.' >&2
 exit 1

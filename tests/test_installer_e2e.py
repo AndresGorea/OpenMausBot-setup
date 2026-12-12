@@ -115,7 +115,7 @@ class InstallerE2ETests(unittest.TestCase):
 
     def test_plan_apply_idempotent_and_uninstall_keep_and_purge(self):
         if not pathlib.Path("/dev/kvm").exists():
-            self.skipTest("/dev/kvm no disponible para test -c en preflight")
+            self.skipTest("/dev/kvm unavailable for test -c in preflight")
         with tempfile.TemporaryDirectory() as tmp:
             base, prefix, conf, env = self._setup_sandbox(tmp)
 
@@ -208,7 +208,7 @@ class InstallerE2ETests(unittest.TestCase):
 
     def test_preflight_failures_self_reuse_resume_and_remove_packages(self):
         if not pathlib.Path("/dev/kvm").exists():
-            self.skipTest("/dev/kvm no disponible para test -c en preflight")
+            self.skipTest("/dev/kvm unavailable for test -c in preflight")
         with tempfile.TemporaryDirectory() as tmp:
             base, prefix, conf, env = self._setup_sandbox(tmp)
 
@@ -229,7 +229,7 @@ class InstallerE2ETests(unittest.TestCase):
             bad_route = subprocess.run([str(ROOT / "install.sh"), "--check", "--config", str(conf)], env=env, capture_output=True, text=True)
             self.assertNotEqual(bad_route.returncode, 0)
 
-            # (d) Ruta propia virbr-maus declarada en manifest.json -> OK (reutilizable)
+            # (d) Own virbr-maus route declared in manifest.json -> OK (reusable)
             (prefix / "etc/maus-homeserver").mkdir(parents=True, exist_ok=True)
             (prefix / "etc/maus-homeserver/manifest.json").write_text(
                 json.dumps({"vm_bridge": "virbr-maus", "vm_net_name": "maus-isolated", "vm_name": "maus"}),
@@ -238,7 +238,7 @@ class InstallerE2ETests(unittest.TestCase):
             make_exec(base / "mockbin/ip", 'if [[ ${1:-} == -j ]]; then echo \'[{"dst":"192.168.247.0/24","dev":"virbr-maus"}]\'; else echo "default"; fi\n')
             own_route = subprocess.run([str(ROOT / "install.sh"), "--check", "--config", str(conf)], env=env, capture_output=True, text=True)
             self.assertEqual(own_route.returncode, 0, own_route.stdout + own_route.stderr)
-            self.assertIn("subred propia reutilizable", own_route.stdout)
+            self.assertIn("reusable own subnet", own_route.stdout)
 
             # (e) Reanudación desde estado parcial tras interrupción + preservación de data.qcow2
             (prefix / "etc/maus-homeserver/manifest.json").unlink()

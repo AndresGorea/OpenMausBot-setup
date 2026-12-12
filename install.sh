@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# Instalador principal, idempotente y reanudable de Maus Home Server (anfitrión Debian 13).
+# Main idempotent and resumable installer for Maus Home Server (Debian 13 host).
 #
-# Propósito:
-#   Ejecuta preflight, instala dependencias en el anfitrión, copia scripts/plantillas a FHS,
-#   descarga y verifica por SHA-512 la imagen Debian 13, crea discos system/data separados,
-#   genera cloud-init UEFI, carga nftables inet maus_guard y delega el arranque/aprovisionamiento
-#   en scripts/resume.sh.
+# Purpose:
+#   Runs preflight checks, installs host dependencies, deploys runtime scripts/templates
+#   into FHS paths, downloads and SHA-512 verifies the Debian 13 cloud image, creates
+#   separated system/data QCOW2 disks, generates NoCloud seed.iso, loads nftables
+#   inet maus_guard, defines the UEFI OVMF VM, and delegates provisioning to resume.sh.
 #
-# Restricciones:
-#   - No ejecutar directamente como root en producción (usa sudo internamente para mantener
-#     propiedad segura del estado del usuario administrador).
-#   - Soporta MAUS_ROOT_PREFIX para pruebas aisladas sin modificar el sistema real.
+# Constraints:
+#   - Never run directly as root in production (uses sudo internally to preserve safe
+#     admin ownership over non-root host state files and caches).
+#   - Supports MAUS_ROOT_PREFIX for isolated sandbox tests without host modifications.
 set -euo pipefail
 
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
@@ -28,48 +28,48 @@ NON_INTERACTIVE=0
 
 usage() {
   cat <<'USAGE'
-Uso: ./install.sh [--check | --plan | --apply] [opciones]
+Usage: ./install.sh [--check | --plan | --apply] [options]
 
-Modos:
-  --check                  Comprueba requisitos del servidor sin modificar nada.
-  --plan                   Muestra el plan de recursos y acciones sin modificar nada.
-  --apply                  Ejecuta o reanuda la instalación idempotente.
+Modes:
+  --check                  Check host requirements without modifying anything.
+  --plan                   Show planned resources and checks without modifying anything.
+  --apply                  Run or resume the idempotent installation.
 
-Opciones:
-  --config RUTA            Archivo de configuración personalizado.
+Options:
+  --config PATH            Custom configuration file.
   --profile standard|strict
-                           Perfil de cifrado LUKS2 para el disco de datos.
-  --access ssh|tailscale   Modo de acceso privado HTTPS.
-  --tailscale-fqdn HOST    Nombre MagicDNS completo si --access tailscale.
-  --non-interactive        No solicitar confirmaciones interactivas.
-  -h, --help               Mostrar esta ayuda.
+                           LUKS2 encryption profile for the persistent data disk.
+  --access ssh|tailscale   Private HTTPS access mode.
+  --tailscale-fqdn HOST    Full MagicDNS hostname when --access tailscale.
+  --non-interactive        Do not prompt for interactive confirmation.
+  -h, --help               Show this help message.
 USAGE
 }
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --check|--plan|--apply)
-      [[ -z $MODE ]] || maus_die "Especifica solo un modo (--check, --plan o --apply)."
+      [[ -z $MODE ]] || maus_die "Specify only one mode (--check, --plan, or --apply)."
       MODE=${1#--}
       shift
       ;;
     --config)
-      [[ $# -ge 2 ]] || maus_die "--config requiere una ruta"
+      [[ $# -ge 2 ]] || maus_die "--config requires a file path"
       EXPLICIT_CFG=$2
       shift 2
       ;;
     --profile)
-      [[ $# -ge 2 ]] || maus_die "--profile requiere standard o strict"
+      [[ $# -ge 2 ]] || maus_die "--profile requires standard or strict"
       PROFILE_OVERRIDE=$2
       shift 2
       ;;
     --access)
-      [[ $# -ge 2 ]] || maus_die "--access requiere ssh o tailscale"
+      [[ $# -ge 2 ]] || maus_die "--access requires ssh or tailscale"
       ACCESS_OVERRIDE=$2
       shift 2
       ;;
     --tailscale-fqdn)
-      [[ $# -ge 2 ]] || maus_die "--tailscale-fqdn requiere un hostname"
+      [[ $# -ge 2 ]] || maus_die "--tailscale-fqdn requires a hostname"
       TS_FQDN_OVERRIDE=$2
       shift 2
       ;;
@@ -90,7 +90,7 @@ done
 
 [[ -n $MODE ]] || { usage >&2; exit 2; }
 if [[ -z $MAUS_ROOT_PREFIX && $EUID == 0 ]]; then
-  maus_die "Ejecuta ./install.sh como usuario normal con sudo, no directamente como root."
+  maus_die "Run ./install.sh as a normal user with sudo, not directly as root."
 fi
 
 maus_init_config "$EXPLICIT_CFG"
@@ -107,18 +107,18 @@ if [[ $MODE == check ]]; then
 fi
 
 if [[ $MODE == plan ]]; then
-  printf '=== Plan de instalación (simulación, sin cambios) ===\n'
+  printf '=== Installation Plan (dry run, no changes) ===\n'
   printf 'VM:               %s (UEFI OVMF, Q35, %s MiB RAM, %s vCPU)\n' "$VM_NAME" "$VM_MEMORY_MIB" "$VM_VCPUS"
-  printf 'Disco sistema:    %s/system.qcow2 (%s GiB dinámicos)\n' "$MAUS_IMAGES_DIR" "$VM_SYSTEM_DISK_GB"
-  printf 'Disco datos:      %s/data.qcow2 (%s GiB dinámicos, LUKS2 perfil %s)\n' "$MAUS_IMAGES_DIR" "$VM_DATA_DISK_GB" "$ENCRYPTION_PROFILE"
-  printf 'Red aislada:      %s (%s -> %s en %s)\n' "$VM_NET_NAME" "$VM_SUBNET" "$VM_IP" "$VM_BRIDGE"
-  printf 'Firewall:         tabla nftables dedicada inet maus_guard + watchdog\n'
-  printf 'Imagen Debian:    %s/%s/%s\n' "$DEBIAN_IMAGE_BASE_URL" "$DEBIAN_IMAGE_VERSION" "$DEBIAN_IMAGE_NAME"
-  printf 'OpenMausBot:      %s (tag inicial %s, digest fijado, Podman rootless Quadlet)\n' "$OMB_IMAGE_REPO" "$OMB_INITIAL_TAG"
-  printf 'Acceso HTTPS:     %s\n' "$ACCESS_MODE"
-  printf 'Backups Restic:   %s -> %s\n' "$([[ $BACKUP_ENABLED == 1 ]] && echo sí || echo no)" "$BACKUP_REPO"
-  printf 'Rutas FHS host:   %s | %s | %s | %s\n' "$MAUS_ETC_DIR" "$MAUS_LIB_DIR" "$MAUS_CACHE_DIR" "$MAUS_LOG_DIR"
-  printf '\nEjecutando comprobación previa (solo lectura):\n'
+  printf 'System disk:      %s/system.qcow2 (%s GiB thin)\n' "$MAUS_IMAGES_DIR" "$VM_SYSTEM_DISK_GB"
+  printf 'Data disk:        %s/data.qcow2 (%s GiB thin, LUKS2 %s profile)\n' "$MAUS_IMAGES_DIR" "$VM_DATA_DISK_GB" "$ENCRYPTION_PROFILE"
+  printf 'Isolated network: %s (%s -> %s on %s)\n' "$VM_NET_NAME" "$VM_SUBNET" "$VM_IP" "$VM_BRIDGE"
+  printf 'Firewall:         dedicated nftables table inet maus_guard + watchdog\n'
+  printf 'Debian image:     %s/%s/%s\n' "$DEBIAN_IMAGE_BASE_URL" "$DEBIAN_IMAGE_VERSION" "$DEBIAN_IMAGE_NAME"
+  printf 'OpenMausBot:      %s (initial tag %s, digest-pinned, rootless Podman Quadlet)\n' "$OMB_IMAGE_REPO" "$OMB_INITIAL_TAG"
+  printf 'HTTPS access:     %s\n' "$ACCESS_MODE"
+  printf 'Restic backups:   %s -> %s\n' "$([[ $BACKUP_ENABLED == 1 ]] && echo enabled || echo disabled)" "$BACKUP_REPO"
+  printf 'Host FHS paths:   %s | %s | %s | %s\n' "$MAUS_ETC_DIR" "$MAUS_LIB_DIR" "$MAUS_CACHE_DIR" "$MAUS_LOG_DIR"
+  printf '\nRunning preflight checks (read-only):\n'
   if [[ -n $EXPLICIT_CFG ]]; then
     bash "$SCRIPT_DIR/scripts/preflight.sh" --config "$EXPLICIT_CFG"
   else
@@ -127,7 +127,7 @@ if [[ $MODE == plan ]]; then
   exit 0
 fi
 
-# --- Modo --apply ---
+# --- Apply Mode ---
 if [[ -z $MAUS_ROOT_PREFIX ]]; then
   sudo -v
 fi
@@ -139,7 +139,7 @@ STATE_PY="$SCRIPT_DIR/scripts/lib/state.py"
 RENDER_PY="$SCRIPT_DIR/scripts/lib/render.py"
 
 on_interrupt() {
-  maus_warn "Instalación interrumpida. Puedes reanudar en cualquier momento con: ./install.sh --apply"
+  maus_warn "Installation interrupted. Resume anytime with: ./install.sh --apply"
   exit 130
 }
 trap on_interrupt INT TERM
@@ -150,8 +150,8 @@ phase_fail() { python3 "$STATE_PY" phase-fail --file "$MAUS_STATE_FILE" --phase 
 phase_is_done() { python3 "$STATE_PY" phase-check --file "$MAUS_STATE_FILE" --phase "$1" >/dev/null 2>&1; }
 manifest_update() { maus_as_root python3 "$STATE_PY" manifest-update --file "$MAUS_MANIFEST_FILE" "$@"; }
 
-# 1. Instalar archivos de runtime fuera del checkout Git para independencia total.
-maus_info "Instalando scripts, plantillas y configuraciones en rutas del sistema..."
+# 1. Install runtime scripts and templates outside the Git checkout for full independence.
+maus_info "Installing runtime scripts, templates, and configs into system paths..."
 maus_as_root install -d -m 0755 "$MAUS_LIBEXEC_DIR/lib" "$MAUS_LIBEXEC_DIR/templates" "$MAUS_SBIN_DIR" "$MAUS_BIN_DIR" "$MAUS_SYSTEMD_DIR"
 for f in "$SCRIPT_DIR"/scripts/*.sh "$SCRIPT_DIR"/scripts/*.py; do
   [[ -f $f ]] || continue
@@ -194,12 +194,12 @@ manifest_update \
 # 2. Preflight
 phase_start preflight
 bash "$SCRIPT_DIR/scripts/preflight.sh" --config "$MAUS_CONF_FILE" || {
-  phase_fail preflight "Fallo en comprobación previa del anfitrión"
+  phase_fail preflight "Host preflight check failed"
   exit 1
 }
 phase_done preflight
 
-# 3. Paquetes del anfitrión (registrando preexistentes vs nuevos)
+# 3. Host packages (recording preexisting vs newly installed)
 if ! phase_is_done packages; then
   phase_start packages
   REQUIRED_PKGS=(
@@ -216,20 +216,20 @@ if ! phase_is_done packages; then
     fi
   done
   if (( ${#missing_pkgs[@]} > 0 )); then
-    maus_info "Instalando dependencias faltantes del anfitrión: ${missing_pkgs[*]}"
+    maus_info "Installing missing host dependencies: ${missing_pkgs[*]}"
     maus_as_root apt-get update
     maus_as_root apt-get install -y --no-install-recommends "${missing_pkgs[@]}"
     for pkg in "${missing_pkgs[@]}"; do
       manifest_update --add-unique "installed_packages=$pkg"
     done
   fi
-  # Rechequeo de rutas por si libvirt activó su red default.
+  # Re-check routes in case libvirt activated its default network.
   bash "$SCRIPT_DIR/scripts/preflight.sh" --config "$MAUS_CONF_FILE"
   maus_as_root test -c "${MAUS_KVM_DEVICE:-/dev/kvm}"
   phase_done packages
 fi
 
-# 4. Clave SSH de administración (fuera del repo Git)
+# 4. Admin SSH key (stored outside the Git repository)
 if ! phase_is_done ssh_key; then
   phase_start ssh_key
   if [[ ! -f $MAUS_SSH_KEY ]]; then
@@ -241,7 +241,7 @@ if ! phase_is_done ssh_key; then
   phase_done ssh_key
 fi
 
-# 5. Descarga y verificación de imagen Debian 13 fijada
+# 5. Download and verify pinned Debian 13 cloud image
 img_name="$DEBIAN_IMAGE_NAME"
 if [[ $DEBIAN_IMAGE_VERSION != latest && $img_name != *"-${DEBIAN_IMAGE_VERSION}.qcow2" ]]; then
   img_name="${img_name%.qcow2}-${DEBIAN_IMAGE_VERSION}.qcow2"
@@ -251,7 +251,7 @@ if ! phase_is_done image || [[ ! -s $cached_img ]]; then
   phase_start image
   img_url="${DEBIAN_IMAGE_BASE_URL}/${DEBIAN_IMAGE_VERSION}/${img_name}"
   sums_url="${DEBIAN_IMAGE_BASE_URL}/${DEBIAN_IMAGE_VERSION}/SHA512SUMS"
-  maus_info "Descargando imagen Debian 13 ($DEBIAN_IMAGE_VERSION: $img_name)..."
+  maus_info "Downloading Debian 13 image ($DEBIAN_IMAGE_VERSION: $img_name)..."
   curl --fail --location --proto '=https' --retry 3 "$img_url" -o "${cached_img}.part"
   curl --fail --location --proto '=https' --retry 3 "$sums_url" -o "$MAUS_CACHE_DIR/SHA512SUMS"
   python3 - "$cached_img" "$img_name" "$MAUS_CACHE_DIR/SHA512SUMS" "$DEBIAN_IMAGE_SHA512" <<'PY'
@@ -265,43 +265,43 @@ entries = [
     for x in sums_file.read_text(encoding="utf-8").splitlines()
     if len(x.split()) == 2 and x.split()[1].lstrip("*").removeprefix("./") == img_name
 ]
-assert len(entries) == 1, f"No hay entrada única SHA512SUMS para {img_name}"
+assert len(entries) == 1, f"Missing unique SHA512SUMS entry for {img_name}"
 with part.open("rb") as fh:
     actual = hashlib.file_digest(fh, "sha512").hexdigest().lower()
-assert actual == entries[0], f"SHA512 no coincide con SHA512SUMS: {actual} != {entries[0]}"
+assert actual == entries[0], f"SHA512 mismatch against SHA512SUMS: {actual} != {entries[0]}"
 if pinned:
-    assert actual == pinned, f"SHA512 no coincide con hash fijado: {actual} != {pinned}"
+    assert actual == pinned, f"SHA512 mismatch against pinned hash: {actual} != {pinned}"
 part.rename(pathlib.Path(sys.argv[1]))
-print("SHA512 verificado:", actual)
+print("SHA512 verified:", actual)
 PY
   phase_done image
 fi
 
-# 6. Discos virtuales independientes (system.qcow2 + data.qcow2 preservado)
+# 6. Separated virtual disks (system.qcow2 + preserved data.qcow2)
 sys_disk="$MAUS_IMAGES_DIR/system.qcow2"
 data_disk="$MAUS_IMAGES_DIR/data.qcow2"
 if ! phase_is_done disks || ! maus_as_root test -f "$sys_disk" || ! maus_as_root test -f "$data_disk"; then
   phase_start disks
   if ! maus_as_root test -f "$sys_disk"; then
-    maus_info "Creando disco de sistema $sys_disk (${VM_SYSTEM_DISK_GB} GiB)..."
+    maus_info "Creating system disk $sys_disk (${VM_SYSTEM_DISK_GB} GiB)..."
     maus_as_root install -m 0600 "$cached_img" "$sys_disk"
     maus_as_root qemu-img resize "$sys_disk" "${VM_SYSTEM_DISK_GB}G"
   else
-    maus_info "Conservando disco de sistema existente: $sys_disk"
+    maus_info "Preserving existing system disk: $sys_disk"
   fi
   if ! maus_as_root test -f "$data_disk"; then
-    maus_info "Creando disco persistente de datos $data_disk (${VM_DATA_DISK_GB} GiB)..."
+    maus_info "Creating persistent data disk $data_disk (${VM_DATA_DISK_GB} GiB)..."
     tmp_data=$(mktemp -u "$MAUS_CACHE_DIR/data.XXXXXX.qcow2")
     qemu-img create -f qcow2 "$tmp_data" "${VM_DATA_DISK_GB}G" >/dev/null
     maus_as_root install -m 0600 "$tmp_data" "$data_disk"
     rm -f "$tmp_data"
   else
-    maus_info "Disco de datos existente detectado y preservado intacto: $data_disk"
+    maus_info "Existing data disk detected and preserved intact: $data_disk"
   fi
   phase_done disks
 fi
 
-# 7. Semilla cloud-init (NoCloud con network-config explícito)
+# 7. Cloud-init seed ISO (NoCloud with explicit network-config)
 seed_iso="$MAUS_IMAGES_DIR/seed.iso"
 if ! phase_is_done seed || ! maus_as_root test -f "$seed_iso"; then
   phase_start seed
@@ -321,14 +321,14 @@ if ! phase_is_done seed || ! maus_as_root test -f "$seed_iso"; then
     xorriso -as genisoimage -quiet -output "$tmp_seed" -volid cidata -joliet -rock "$seed_dir/user-data" "$seed_dir/meta-data" "$seed_dir/network-config"
   else
     rm -rf "$seed_dir"
-    maus_die "Falta cloud-localds, genisoimage o xorriso para generar seed.iso"
+    maus_die "Missing cloud-localds, genisoimage, or xorriso to build seed.iso"
   fi
   maus_as_root install -m 0644 "$tmp_seed" "$seed_iso"
   rm -rf "$seed_dir" "$tmp_seed"
   phase_done seed
 fi
 
-# 8. Firewall dedicado y unidades systemd del anfitrión
+# 8. Dedicated firewall and host systemd units
 if ! phase_is_done firewall; then
   phase_start firewall
   tmp_nft=$(mktemp)
@@ -362,7 +362,7 @@ if ! phase_is_done firewall; then
   phase_done firewall
 fi
 
-# 9. Red virtual aislada
+# 9. Isolated virtual network
 V=(virsh -c qemu:///system)
 if ! phase_is_done network; then
   phase_start network
@@ -390,7 +390,7 @@ if ! phase_is_done network; then
   phase_done network
 fi
 
-# 10. Definición y arranque UEFI (OVMF) de la máquina virtual
+# 10. UEFI (OVMF) VM definition and startup
 if ! phase_is_done vm_define; then
   phase_start vm_define
   if ! maus_as_root "${V[@]}" dominfo "$VM_NAME" >/dev/null 2>&1; then
@@ -398,9 +398,9 @@ if ! phase_is_done vm_define; then
     if command -v osinfo-query >/dev/null 2>&1 && osinfo-query os short-id=debian13 >/dev/null 2>&1; then
       os_variant=debian13
     fi
-    # --boot uefi + --machine q35 evita el bucle infinito en GRUB de SeaBIOS + -vga none
-    # reproducido en Debian 13 genericcloud; --cpu host-passthrough conserva KVM rápido.
-    maus_info "Creando VM '$VM_NAME' con firmware UEFI (OVMF), Q35 y disco de datos persistente..."
+    # --boot uefi + --machine q35 avoids the SeaBIOS + -vga none GRUB boot loop
+    # reproduced on Debian 13 genericcloud; --cpu host-passthrough keeps fast KVM.
+    maus_info "Creating VM '$VM_NAME' with UEFI (OVMF), Q35, and persistent data disk..."
     maus_as_root virt-install \
       --connect qemu:///system \
       --name "$VM_NAME" \
@@ -430,7 +430,7 @@ if ! phase_is_done vm_define; then
   phase_done vm_define
 fi
 
-# 11. Continuar con arranque, aprovisionamiento del invitado, mantenimiento y backup
+# 11. Continue with boot wait, guest provisioning, maintenance, and backup init
 resume_args=()
 [[ $NON_INTERACTIVE == 1 ]] && resume_args+=(--non-interactive)
 resume_args+=(--config "$MAUS_CONF_FILE")

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Reenvío loopback en el anfitrión hacia el proxy HTTPS interno de la VM.
+# Host loopback SSH forward toward the guest Caddy internal TLS listener.
 set -euo pipefail
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=ssh-common.sh

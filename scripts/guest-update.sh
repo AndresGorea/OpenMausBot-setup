@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# Actualizador automático con digest fijado, guardia de seguridad de imagen y rollback completo.
+# Automated OpenMausBot updater with pinned digest, image security guard, and full rollback.
+# Runs as unprivileged user `omb` inside the guest VM (or in isolated test sandboxes).
+# Usage: guest-update.sh [--check | --rollback | --security-tag TAG]
 set -euo pipefail
 
-[[ $(id -un) == omb ]] || { echo 'Debe ejecutarse como usuario omb.' >&2; exit 1; }
+[[ $(id -un) == omb ]] || { echo 'Must run as user omb.' >&2; exit 1; }
 export HOME=${HOME:-/home/omb}
 cd "$HOME"
 export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
@@ -24,7 +26,7 @@ while [[ $# -gt 0 ]]; do
     --check) MODE=check; shift ;;
     --rollback) MODE=rollback; shift ;;
     --security-tag) SECURITY_TAG=${2:?}; shift 2 ;;
-    *) echo "Uso: $0 [--check | --rollback | --security-tag TAG]" >&2; exit 2 ;;
+    *) echo "Usage: $0 [--check | --rollback | --security-tag TAG]" >&2; exit 2 ;;
   esac
 done
 
@@ -44,7 +46,7 @@ COOLDOWN_HOURS=$(read_cfg UPDATE_COOLDOWN_HOURS 48)
 umask 077
 mkdir -p "$STATE_DIR"
 exec 9>"$STATE_DIR/lock"
-flock -n 9 || { echo 'Otra actualización ya está en curso.'; exit 0; }
+flock -n 9 || { echo 'Another update is already running.'; exit 0; }
 
 HEALTH_RETRIES=${MAUS_HEALTH_RETRIES:-24}
 HEALTH_INTERVAL=${MAUS_HEALTH_INTERVAL:-5}
@@ -64,7 +66,7 @@ health() {
 }
 
 idle_desktops() {
-  # Aplaza si hay escritorios privados activos o contenedores distintos a openmausbot.
+  # Defer if any private desktop or unexpected container is currently active.
   podman ps --format json | python3 -c '
 import json, sys
 items = json.load(sys.stdin)
@@ -79,7 +81,7 @@ sys.exit(0)
 
 snapshot_data() {
   local dest_dir=$1
-  # Si existen bases SQLite, crear copia consistente adicional antes de empaquetar.
+  # Create a consistent SQLite hot backup copy alongside the full tar archive.
   if command -v sqlite3 >/dev/null 2>&1; then
     mkdir -p "$dest_dir/sqlite-check"
     while IFS= read -r -d '' db; do
@@ -109,32 +111,31 @@ restore_from_backup() {
 }
 
 if [[ $MODE == rollback ]]; then
-  [[ -f $STATE_DIR/last-backup ]] || { echo 'No hay copia previa registrada para rollback.' >&2; exit 1; }
-  last_bk=$(cat "$STATE_DIR/last-backup")
-  [[ -d $last_bk && -f $last_bk/data.tar ]] || { echo "Backup inválido: $last_bk" >&2; exit 1; }
+  last_bk=$(cat "$STATE_DIR/last-backup" 2>/dev/null || true)
+  [[ -n $last_bk && -d $last_bk ]] || { echo "No local backup available at $last_bk" >&2; exit 1; }
   restore_from_backup "$last_bk" "$(date -u +%Y%m%dT%H%M%SZ)"
-  health || { echo 'Rollback aplicado pero la salud no respondió.' >&2; exit 1; }
+  health || { echo 'Rollback applied, but /api/health did not recover.' >&2; exit 1; }
   rm -f "$STATE_DIR/in-progress"
-  echo "Rollback completado desde $last_bk."
+  echo "Rollback completed from $last_bk."
   exit 0
 fi
 
 if [[ -e $STATE_DIR/in-progress ]]; then
-  echo 'Actualización previa interrumpida detectada. Ejecuta rollback o revisa logs.' >&2
+  echo 'Previous interrupted update detected. Run rollback or inspect logs.' >&2
   exit 1
 fi
 
-[[ -f $DATA_ROOT/.maus-data-mounted ]] || { echo 'El disco de datos no está montado.' >&2; exit 1; }
-[[ -f $ENV_FILE && -f $UNIT_FILE ]] || { echo 'Faltan .env o unidad Quadlet.' >&2; exit 1; }
+[[ -f $DATA_ROOT/.maus-data-mounted ]] || { echo 'Data disk is not mounted.' >&2; exit 1; }
+[[ -f $ENV_FILE && -f $UNIT_FILE ]] || { echo 'Missing .env or Quadlet unit.' >&2; exit 1; }
 
-# Evitar colisión con apt/unattended-upgrades en curso.
+# Avoid colliding with active apt / unattended-upgrades runs.
 if pgrep -x unattended-upgrade >/dev/null 2>&1 || pgrep -x apt-get >/dev/null 2>&1; then
-  echo 'Actualización del sistema operativo en curso; aplazado.'
+  echo 'OS package upgrade in progress; deferred.'
   exit 0
 fi
 
 current_img=$(sed -n 's/^OMB_IMAGE=//p' "$ENV_FILE" | tail -n 1 || true)
-[[ -n $current_img ]] || { echo 'No hay imagen actual fijada en .env.' >&2; exit 1; }
+[[ -n $current_img ]] || { echo 'No pinned image found in .env.' >&2; exit 1; }
 current_ver=$(podman image inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "$current_img" 2>/dev/null | sed -n 's/^v\{0,1\}\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$/v\1/p' | head -n 1 || true)
 [[ -n $current_ver ]] || current_ver=$(read_cfg OMB_INITIAL_TAG v0.1.201)
 
@@ -142,49 +143,49 @@ candidate=$(curl --fail --silent --show-error --max-time 30 --retry 2 "$RELEASES
   | python3 "$RELEASE_SELECT" "$current_ver" --cooldown-hours "$COOLDOWN_HOURS" --fast-track "$SECURITY_TAG")
 
 if [[ -z $candidate ]]; then
-  echo "Sin nueva versión elegible (actual: $current_ver)."
+  echo "No new eligible release (current: $current_ver)."
   exit 0
 fi
 
 if [[ $MODE == check ]]; then
-  echo "Actualización disponible: $current_ver -> $candidate"
+  echo "Update available: $current_ver -> $candidate"
   exit 0
 fi
 
 if [[ -e $STATE_DIR/failed-$candidate ]]; then
-  echo "Versión $candidate marcada como fallida anteriormente; omitida."
+  echo "Version $candidate previously marked as failed; skipped."
   exit 0
 fi
 
 if ! idle_desktops; then
-  echo 'Escritorio privado o contenedor activo detectado; actualización aplazada.'
+  echo 'Active private desktop or container detected; update deferred.'
   exit 0
 fi
 
 need_mb=$(du -sm "$APP_DATA" | awk '{print $1}')
 free_mb=$(df -Pm "$DATA_ROOT" | awk 'END{print $4}')
 if (( free_mb < 2 * need_mb + 4096 )); then
-  echo "Espacio libre insuficiente (${free_mb} MiB < $((2 * need_mb + 4096)) MiB); aplazado."
+  echo "Insufficient free space (${free_mb} MiB < $((2 * need_mb + 4096)) MiB); deferred."
   exit 1
 fi
 
 avail_mem=$(awk '/MemAvailable:/{print int($2/1024)}' /proc/meminfo)
 if (( avail_mem < 768 )); then
-  echo "Memoria disponible baja (${avail_mem} MiB); actualización aplazada."
+  echo "Low available memory (${avail_mem} MiB); update deferred."
   exit 0
 fi
 
-# Descargar y fijar digest ANTES de detener el servicio activo.
+# Pull and resolve immutable digest BEFORE stopping the active service.
 cand_ref="${OMB_IMAGE_REPO}:${candidate}"
 podman pull -q "$cand_ref" >/dev/null
 new_digest=$(podman image inspect -f '{{range .RepoDigests}}{{println .}}{{end}}' "$cand_ref" | grep -E "^${OMB_IMAGE_REPO}@sha256:[0-9a-f]{64}$" | head -n 1 || true)
-[[ -n $new_digest ]] || { echo "No se obtuvo digest para $cand_ref" >&2; exit 1; }
+[[ -n $new_digest ]] || { echo "Failed to obtain digest for $cand_ref" >&2; exit 1; }
 
-# Guardia de seguridad de cadena de suministro: rechazar cambio silencioso a usuario root.
+# Supply-chain guard: reject any candidate image that runs as root / UID 0.
 new_user=$(podman image inspect -f '{{.Config.User}}' "$new_digest" 2>/dev/null || true)
 if [[ -z $new_user || $new_user == 0 || $new_user == root || $new_user == 0:* ]]; then
   touch "$STATE_DIR/failed-$candidate"
-  echo "BLOQUEADO: la imagen $candidate configura usuario privilegiado ('$new_user')." >&2
+  echo "BLOCKED: image $candidate configures a privileged user ('$new_user')." >&2
   exit 1
 fi
 
@@ -201,11 +202,11 @@ rollback_on_err() {
   local rc=$?
   trap - ERR
   set +e
-  echo "Error en fase $phase; ejecutando rollback automático a $current_ver..." >&2
+  echo "Error during phase $phase; running automatic rollback to $current_ver..." >&2
   touch "$STATE_DIR/failed-$candidate"
   if [[ $phase == switched ]]; then
     restore_from_backup "$backup_dir" "$stamp" || {
-      echo "ERROR CRÍTICO: rollback fallido; revisa $backup_dir" >&2
+      echo "CRITICAL ERROR: rollback failed; inspect $backup_dir" >&2
       exit 2
     }
   else
@@ -213,9 +214,9 @@ rollback_on_err() {
   fi
   if health; then
     rm -f "$STATE_DIR/in-progress"
-    echo "Versión anterior ($current_ver) restaurada y saludable."
+    echo "Previous version ($current_ver) restored and healthy."
   else
-    echo "Recuperación no verificada tras rollback." >&2
+    echo "Health check failed after rollback." >&2
     exit 2
   fi
   exit "$rc"
@@ -240,4 +241,4 @@ trap - ERR
 printf '%s\n' "$backup_dir" > "$STATE_DIR/last-backup"
 rm -f "$STATE_DIR/in-progress"
 find "$STATE_DIR" -maxdepth 1 -type d -name 'backup-*' ! -path "$backup_dir" -mtime +14 -exec rm -rf -- {} +
-echo "Actualizado correctamente: $current_ver -> $candidate ($new_digest)."
+echo "Updated successfully: $current_ver -> $candidate ($new_digest)."

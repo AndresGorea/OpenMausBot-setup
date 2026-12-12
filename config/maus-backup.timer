@@ -1,5 +1,5 @@
 [Unit]
-Description=Copia de seguridad diaria cifrada de Maus Home Server
+Description=Daily encrypted backup timer for Maus Home Server
 
 [Timer]
 OnCalendar=*-*-* 03:30:00

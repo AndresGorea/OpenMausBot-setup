@@ -90,25 +90,25 @@ class UpdaterAndBackupTests(unittest.TestCase):
             )
             updater = str(ROOT / "scripts/guest-update.sh")
 
-            # 1. Escritorio activo aplaza actualización
+            # 1. Active desktop defers update
             mode_file.write_text("active_desktop", encoding="utf-8")
             r1 = subprocess.run([updater], env=env, capture_output=True, text=True)
             self.assertEqual(r1.returncode, 0, r1.stderr)
-            self.assertIn("aplazada", r1.stdout)
+            self.assertIn("deferred", r1.stdout)
 
-            # 2. Imagen que cambia User a root (0) es rechazada antes de detener servicio
+            # 2. Image switching User to root (0) is blocked before stopping active service
             mode_file.write_text("root_user", encoding="utf-8")
             r2 = subprocess.run([updater], env=env, capture_output=True, text=True)
             self.assertNotEqual(r2.returncode, 0)
-            self.assertIn("BLOQUEADO", r2.stderr)
-            # Limpiar marca failed-v0.1.202 para probar rollback
+            self.assertIn("BLOCKED", r2.stderr)
+            # Clear failed-v0.1.202 marker to test rollback
             (data_root / ".maus-maintenance/failed-v0.1.202").unlink()
 
-            # 3. Nueva versión falla health -> rollback automático restaura old_digest y datos
+            # 3. New version fails health check -> automatic rollback restores old_digest and data
             mode_file.write_text("fail_new", encoding="utf-8")
             r3 = subprocess.run([updater], env=env, capture_output=True, text=True)
             self.assertNotEqual(r3.returncode, 0)
-            self.assertIn("restaurada y saludable", r3.stdout)
+            self.assertIn("restored and healthy", r3.stdout)
             self.assertIn(old_digest, env_file.read_text(encoding="utf-8"))
             self.assertIn(old_digest, unit_file.read_text(encoding="utf-8"))
             self.assertEqual((app_data / "chat.txt").read_text(encoding="utf-8"), "original-conversation")

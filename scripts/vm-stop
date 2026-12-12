@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Apagado ordenado de la máquina virtual (espera hasta shut off, evita destroy salvo --force).
+# Graceful VM shutdown helper (waits for shut off; never calls destroy unless --force is passed).
 set -euo pipefail
 export LC_ALL=C
 
@@ -17,7 +17,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --force) FORCE=1; shift ;;
     --timeout) TIMEOUT_S=${2:?}; shift 2 ;;
-    *) echo "Uso: maus-vm-stop [--force] [--timeout SEG]" >&2; exit 2 ;;
+    *) echo "Usage: maus-vm-stop [--force] [--timeout SEC]" >&2; exit 2 ;;
   esac
 done
 
@@ -44,10 +44,10 @@ while (( waited < TIMEOUT_S )); do
 done
 
 if [[ $FORCE == 1 ]]; then
-  echo "La VM $VM_NAME no se apagó en ${TIMEOUT_S}s; forzando apagado." >&2
+  echo "VM $VM_NAME did not shut down within ${TIMEOUT_S}s; forcing power off." >&2
   "${V[@]}" destroy "$VM_NAME"
   exit 0
 fi
 
-echo "Advertencia: la VM $VM_NAME sigue en estado '$state' tras ${TIMEOUT_S}s." >&2
+echo "Warning: VM $VM_NAME is still in state '$state' after ${TIMEOUT_S}s." >&2
 exit 1

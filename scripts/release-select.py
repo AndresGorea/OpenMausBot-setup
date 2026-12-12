@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Selecciona la versión estable elegible de OpenMausBot respetando cooldown."""
+"""Select the highest eligible stable OpenMausBot release respecting cooldown."""
 
 from __future__ import annotations
 
@@ -13,13 +13,13 @@ SEMVER_RE = re.compile(r"v(\d+)\.(\d+)\.(\d+)")
 
 
 def parse_version(tag: str | None) -> tuple[int, int, int] | None:
-    """Extrae una tupla semántica ``(major, minor, patch)`` desde ``vX.Y.Z``.
+    """Parse a semantic version tuple ``(major, minor, patch)`` from ``vX.Y.Z``.
 
     Args:
-        tag: Etiqueta de release (puede ser ``None`` o incluir espacios).
+        tag: Release tag string (may be ``None`` or contain surrounding whitespace).
 
     Returns:
-        Tupla numérica comparable o ``None`` si no cumple el patrón estricto ``vX.Y.Z``.
+        Comparable numeric tuple or ``None`` if the tag does not strictly match ``vX.Y.Z``.
     """
     m = SEMVER_RE.fullmatch((tag or "").strip())
     return (int(m.group(1)), int(m.group(2)), int(m.group(3))) if m else None
@@ -32,28 +32,28 @@ def select(
     cooldown_hours: int = 48,
     fast_track_tag: str | None = None,
 ) -> str:
-    """Elige el mayor tag semver estable posterior a ``current`` respetando ventana de enfriamiento.
+    """Choose the highest stable semver tag newer than ``current`` respecting cooldown.
 
-    Descarta borradores, pre-releases, versiones inválidas y cualquier downgrade.
-    Permite adelantar una versión concreta mediante ``fast_track_tag`` ante
-    avisos críticos de seguridad verificados manualmente.
+    Excludes drafts, pre-releases, non-semver tags, and downgrades. Supports
+    bypassing the cooldown window for a specific verified security tag via
+    ``fast_track_tag``.
 
     Args:
-        releases: Lista de objetos release procedentes de la API de GitHub.
-        current: Versión actual instalada (formato ``vX.Y.Z``).
-        now: Instante UTC de referencia para evaluar ``cooldown_hours``.
-        cooldown_hours: Horas mínimas desde ``published_at`` para considerar estable un release.
-        fast_track_tag: Etiqueta opcional que omite el tiempo de enfriamiento.
+        releases: List of release objects from the GitHub Releases API.
+        current: Currently installed release tag (``vX.Y.Z``).
+        now: Reference UTC timestamp used to evaluate ``cooldown_hours``.
+        cooldown_hours: Minimum hours since ``published_at`` before accepting a release.
+        fast_track_tag: Optional release tag allowed to bypass the cooldown window.
 
     Returns:
-        Nombre del tag elegido (ej. ``"v0.1.205"``) o cadena vacía si no procede actualizar.
+        Selected tag name (e.g. ``"v0.1.205"``) or an empty string if no update applies.
 
     Raises:
-        ValueError: Si ``current`` no tiene formato semver válido ``vX.Y.Z``.
+        ValueError: If ``current`` does not match strict ``vX.Y.Z`` format.
     """
     old = parse_version(current)
     if old is None:
-        raise ValueError("Versión actual sin tag semver vX.Y.Z; intervención manual necesaria")
+        raise ValueError("Current version is not a vX.Y.Z semver tag; manual intervention required")
 
     candidates: list[tuple[tuple[int, int, int], str]] = []
     for rel in releases:
@@ -75,9 +75,9 @@ def select(
 
 
 def main() -> int:
-    """Lee la lista JSON de releases por ``stdin`` e imprime el tag seleccionado."""
-    parser = argparse.ArgumentParser(description="Selector de releases OpenMausBot")
-    parser.add_argument("current", help="Tag actual (p. ej. v0.1.201)")
+    """Read a GitHub Releases JSON list from ``stdin`` and print the selected tag."""
+    parser = argparse.ArgumentParser(description="OpenMausBot release selector")
+    parser.add_argument("current", help="Current tag (e.g. v0.1.201)")
     parser.add_argument("--cooldown-hours", type=int, default=48)
     parser.add_argument("--fast-track", default="")
     args = parser.parse_args()

@@ -4,10 +4,10 @@ set -euo pipefail
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$ROOT"
 
-echo "=== 1. Pruebas Python (estáticas, seguridad, release, estado, render, E2E, updates) ==="
+echo "=== 1. Python Tests (static, security, release, state, render, E2E, updates) ==="
 python3 -m unittest discover -s tests -v
 
-echo "=== 2. Prueba real KVM/QEMU UEFI y persistencia de disco de datos ==="
+echo "=== 2. Real KVM/QEMU UEFI Boot and Data Disk Persistence Test ==="
 bash tests/test_kvm_boot.sh
 
-echo "=== TODAS LAS PRUEBAS COMPLETADAS CON ÉXITO ==="
+echo "=== ALL TESTS COMPLETED SUCCESSFULLY ==="

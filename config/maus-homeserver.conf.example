@@ -1,8 +1,8 @@
-# Configuración de Maus Home Server (copia este archivo a /etc/maus-homeserver/maus-homeserver.conf
-# o pásalo con ./install.sh --config ruta/al/archivo.conf)
-# No incluyas contraseñas ni claves privadas aquí.
+# Maus Home Server configuration (copy to /etc/maus-homeserver/maus-homeserver.conf
+# or pass via ./install.sh --config /path/to/file.conf).
+# Never place passwords or private keys in this file.
 
-# --- Recursos de la máquina virtual ---
+# --- Virtual machine resources ---
 VM_NAME=maus
 VM_MEMORY_MIB=3584
 VM_VCPUS=2
@@ -12,7 +12,7 @@ VM_SWAP_MIB=2048
 MIN_HOST_AVAIL_MEM_MIB=4096
 MIN_HOST_FREE_DISK_GB=90
 
-# --- Red aislada dedicada ---
+# --- Dedicated isolated network ---
 VM_NET_NAME=maus-isolated
 VM_BRIDGE=virbr-maus
 VM_SUBNET=192.168.247.0/24
@@ -22,46 +22,46 @@ VM_MAC=52:54:00:ab:47:10
 VM_DHCP_START=192.168.247.100
 VM_DHCP_END=192.168.247.199
 
-# --- Imagen oficial Debian 13 (Trixie) fijada por build y SHA-512 ---
+# --- Official Debian 13 (Trixie) image pinned by build and SHA-512 ---
 DEBIAN_IMAGE_VERSION=20261209-2687
 DEBIAN_IMAGE_NAME=debian-13-genericcloud-amd64-20261209-2687.qcow2
 DEBIAN_IMAGE_BASE_URL=https://cloud.debian.org/images/cloud/trixie
 DEBIAN_IMAGE_SHA512=5edd7292735159fc16780bd3a4316e35a3efd1cfd0bf4f8696ebb59142c764d793a4b274bbae704c7cf63b8de8dc8bff03ac8ec2c4f6e1d5e7bd0d13607afb9b
 
-# --- Acceso privado y HTTPS ---
-# Modos: ssh (túnel SSH + Caddy HTTPS interno) | tailscale (Tailscale Serve del anfitrión)
+# --- Private access and HTTPS ---
+# Modes: ssh (SSH tunnel + Caddy internal TLS) | tailscale (host Tailscale Serve)
 ACCESS_MODE=ssh
-# Ejemplo para modo tailscale: maus-host.tail1234.ts.net
+# Example for tailscale mode: maus-host.tail1234.ts.net
 TAILSCALE_FQDN=
 HOST_TUNNEL_PORT=18799
 CLIENT_HTTPS_PORT=8443
 ENABLE_WEBHOOKS=0
 
-# --- Cifrado en reposo del disco de datos ---
-# standard: LUKS2 con archivo clave 0400 en el invitado (arranque desatendido)
-# strict: LUKS2 solo por frase de paso manual (requiere mausctl unlock tras reiniciar)
+# --- Data disk encryption at rest ---
+# standard: LUKS2 with 0400 keyfile inside guest (unattended boot)
+# strict: LUKS2 passphrase-only (requires mausctl unlock after each reboot)
 ENCRYPTION_PROFILE=standard
 
-# --- OpenMausBot y escritorios privados ---
+# --- OpenMausBot and private desktops ---
 OMB_IMAGE_REPO=ghcr.io/milind-soni/openmausbot
 OMB_INITIAL_TAG=v0.1.201
 OMB_OFF_THE_GRID=1
 OMB_CONTAINER_MEMORY_MAX=3072M
 OMB_CONTAINER_TASKS_MAX=1024
 
-# Perfiles de herramientas de escritorio: basic | office | dev | multimedia | recommended
+# Desktop tool profiles: basic | office | dev | multimedia | recommended
 DESKTOP_PROFILE=recommended
 DESKTOP_MEMORY_GB=2
 DESKTOP_CPUS=2
 DESKTOP_MAX_INSTANCES=1
 DESKTOP_IDLE_TIMEOUT_MIN=60
 
-# --- Actualizaciones automáticas ---
+# --- Automatic updates ---
 AUTO_UPDATE_ENABLED=1
 UPDATE_COOLDOWN_HOURS=48
 UPDATE_CALENDAR="Sun *-*-* 04:00:00"
 
-# --- Copias de seguridad cifradas fuera de la VM (Restic) ---
+# --- Encrypted off-VM backups (Restic pull-only) ---
 BACKUP_ENABLED=1
 BACKUP_REPO=/var/lib/maus-homeserver/backups/restic
 BACKUP_CALENDAR="*-*-* 03:30:00"

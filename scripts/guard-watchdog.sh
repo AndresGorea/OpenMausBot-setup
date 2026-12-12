@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Watchdog fail-closed: si la VM está activa y falta la tabla inet maus_guard,
-# intenta restaurarla de inmediato y si falla detiene la VM.
+# Fail-closed firewall watchdog: while the VM is running, verify table inet maus_guard
+# exists; if missing, immediately restore it or suspend/destroy the VM.
 set -euo pipefail
 export LC_ALL=C
 
@@ -28,12 +28,12 @@ if "$NFT_BIN" list table inet maus_guard >/dev/null 2>&1; then
   exit 0
 fi
 
-echo "ALERTA: tabla inet maus_guard ausente con VM $VM_NAME en ejecución. Restaurando..." >&2
+echo "ALERT: table inet maus_guard missing while VM $VM_NAME is running. Restoring..." >&2
 if [[ -f $NFT_FILE ]] && "$NFT_BIN" -f "$NFT_FILE" && "$NFT_BIN" list table inet maus_guard >/dev/null 2>&1; then
-  echo "Tabla inet maus_guard restaurada correctamente." >&2
+  echo "Table inet maus_guard restored successfully." >&2
   exit 0
 fi
 
-echo "ERROR CRÍTICO: imposible restaurar inet maus_guard; suspendiendo/deteniendo VM $VM_NAME (fail-closed)." >&2
+echo "CRITICAL ERROR: unable to restore inet maus_guard; suspending/stopping VM $VM_NAME (fail-closed)." >&2
 "${V[@]}" suspend "$VM_NAME" >/dev/null 2>&1 || "${V[@]}" destroy "$VM_NAME" >/dev/null 2>&1 || true
 exit 1

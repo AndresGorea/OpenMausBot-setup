@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
+# Guest provisioning script executed as root inside the Debian 13 KVM VM (maus).
+# Sets up ephemeral encrypted swap, LUKS2 data disk (/var/lib/maus-data), unprivileged
+# user `omb` (no sudo), rootless Podman socket, verified podman-remote v5.8.3, pinned
+# OpenMausBot OCI digest, initial config.json/server.env, and validated Quadlet unit.
 set -euo pipefail
-[[ $EUID == 0 && $(hostname -s) == maus ]] || { echo 'Solo debe ejecutarse como root dentro del invitado maus.' >&2; exit 1; }
+[[ $EUID == 0 && $(hostname -s) == maus ]] || { echo 'Must be run as root inside the maus guest.' >&2; exit 1; }
 cd /
 # shellcheck source=/dev/null
 . /etc/os-release
-[[ $ID == debian && $VERSION_ID == 13 && $(uname -m) == x86_64 ]] || { echo 'Se requiere Debian 13 x86_64 en el invitado.' >&2; exit 1; }
+[[ $ID == debian && $VERSION_ID == 13 && $(uname -m) == x86_64 ]] || { echo 'Debian 13 x86_64 is required inside the guest.' >&2; exit 1; }
 
 CONF=/etc/maus-homeserver/maus-homeserver.conf
-[[ -f $CONF ]] || { echo "Falta $CONF en el invitado." >&2; exit 1; }
+[[ -f $CONF ]] || { echo "Missing $CONF inside the guest." >&2; exit 1; }
 
 read_cfg() {
   local key=$1 def=${2:-} val
@@ -37,7 +41,7 @@ DATA_MOUNT=/var/lib/maus-data
 PODMAN_REMOTE_URL=https://github.com/podman-container-tools/podman/releases/download/v5.8.3/podman-remote-static-linux_amd64.tar.gz
 PODMAN_REMOTE_SHA256=8431e989a1383e4dc2582a178538b3a686160e15db9f5f2de2501a61dbf91c62
 
-[[ -e $DATA_DEV ]] || { echo "FALLO CRÍTICO: no existe el disco de datos $DATA_DEV." >&2; exit 1; }
+[[ -e $DATA_DEV ]] || { echo "CRITICAL FAILURE: missing data disk $DATA_DEV." >&2; exit 1; }
 
 PASSPHRASE=""
 if [[ ${MAUS_PASSPHRASE_STDIN:-0} == 1 ]]; then
@@ -51,7 +55,7 @@ apt-get install -y --no-install-recommends \
   cryptsetup curl ca-certificates python3 jq sqlite3 qemu-guest-agent \
   caddy unattended-upgrades openssl tar gzip
 
-# 1. Swap cifrada efímera (clave aleatoria por arranque).
+# 1. Ephemeral encrypted swap (random key per boot).
 if (( VM_SWAP_MIB > 0 )); then
   if [[ ! -e /swap-maus ]]; then
     (umask 077; dd if=/dev/zero of=/swap-maus bs=1M count="$VM_SWAP_MIB" status=none)
@@ -63,7 +67,7 @@ if (( VM_SWAP_MIB > 0 )); then
   if ! grep -q '^/dev/mapper/swap-maus ' /etc/fstab; then
     echo '/dev/mapper/swap-maus none swap sw 0 0' >> /etc/fstab
   fi
-  # swapon --show=NAME devuelve la ruta resuelta (/dev/dm-X), no el symlink /dev/mapper/swap-maus.
+  # swapon --show=NAME prints the resolved device path (/dev/dm-X), not the /dev/mapper symlink.
   swap_real=$(readlink -f /dev/mapper/swap-maus 2>/dev/null || echo /dev/mapper/swap-maus)
   if ! swapon --show=NAME --noheadings | grep -Fxq -e /dev/mapper/swap-maus -e "$swap_real"; then
     if [[ ! -e /dev/mapper/swap-maus ]]; then
@@ -74,13 +78,13 @@ if (( VM_SWAP_MIB > 0 )); then
   fi
 fi
 
-# 2. Disco de datos independiente con LUKS2 (nunca reformatea un disco existente del proyecto).
+# 2. Separate LUKS2 data disk (never reformats an existing project volume).
 dev_type=$(blkid -o value -s TYPE "$DATA_DEV" 2>/dev/null || true)
 dev_label=$(blkid -o value -s LABEL "$DATA_DEV" 2>/dev/null || true)
 mkdir -p "$DATA_MOUNT"
 
 if [[ -z $dev_type ]]; then
-  echo "Inicializando disco de datos nuevo con LUKS2 (perfil: $ENCRYPTION_PROFILE)..."
+  echo "Initializing new data disk with LUKS2 ($ENCRYPTION_PROFILE profile)..."
   if [[ $ENCRYPTION_PROFILE == standard ]]; then
     install -d -m 0700 /etc/maus-keys
     if [[ ! -f /etc/maus-keys/data.key ]]; then
@@ -91,7 +95,7 @@ if [[ -z $dev_type ]]; then
       --batch-mode --key-file /etc/maus-keys/data.key "$DATA_DEV"
     cryptsetup open --key-file /etc/maus-keys/data.key "$DATA_DEV" maus-data
   else
-    [[ -n $PASSPHRASE ]] || { echo 'Perfil strict requiere frase de paso por stdin.' >&2; exit 1; }
+    [[ -n $PASSPHRASE ]] || { echo 'strict profile requires passphrase via stdin.' >&2; exit 1; }
     printf '%s' "$PASSPHRASE" | cryptsetup luksFormat --type luks2 --cipher aes-xts-plain64 --key-size 512 --pbkdf argon2id \
       --batch-mode --key-file - "$DATA_DEV"
     printf '%s' "$PASSPHRASE" | cryptsetup open --key-file - "$DATA_DEV" maus-data
@@ -109,14 +113,14 @@ if [[ $dev_type == crypto_LUKS ]]; then
     elif [[ -n $PASSPHRASE ]]; then
       printf '%s' "$PASSPHRASE" | cryptsetup open --key-file - "$DATA_DEV" maus-data
     else
-      echo 'El disco de datos está cifrado (strict) y bloqueado. Usa mausctl unlock tras arrancar.' >&2
+      echo 'Data disk is encrypted (strict) and locked. Run mausctl unlock after boot.' >&2
       exit 1
     fi
   fi
   inner_type=$(blkid -o value -s TYPE /dev/mapper/maus-data 2>/dev/null || true)
   inner_label=$(blkid -o value -s LABEL /dev/mapper/maus-data 2>/dev/null || true)
   [[ $inner_type == ext4 && $inner_label == MAUS_DATA ]] || {
-    echo "El volumen descifrado no contiene ext4 con etiqueta MAUS_DATA ($inner_type/$inner_label)." >&2
+    echo "Decrypted volume does not contain ext4 labeled MAUS_DATA ($inner_type/$inner_label)." >&2
     exit 1
   }
   if ! grep -q '^maus-data ' /etc/crypttab 2>/dev/null; then
@@ -130,7 +134,7 @@ if [[ $dev_type == crypto_LUKS ]]; then
 elif [[ $dev_type == ext4 && $dev_label == MAUS_DATA ]]; then
   MOUNT_SRC=$DATA_DEV
 else
-  echo "FALLO DE SEGURIDAD: el disco $DATA_DEV contiene un formato inesperado ($dev_type/$dev_label). No se modifica." >&2
+  echo "SECURITY FAILURE: $DATA_DEV contains an unexpected format ($dev_type/$dev_label). Leaving untouched." >&2
   exit 1
 fi
 
@@ -150,16 +154,16 @@ fi
 touch "$DATA_MOUNT/.maus-data-mounted"
 chmod 0644 "$DATA_MOUNT/.maus-data-mounted"
 
-# 3. Usuario sin privilegios omb y Podman rootless >= 4.9.
+# 3. Unprivileged user `omb` (no sudo) and rootless Podman >= 4.9.
 if ! id omb >/dev/null 2>&1; then
   useradd -m -s /bin/bash omb
 fi
 if id -nG omb | tr ' ' '\n' | grep -Fxq sudo; then
-  echo 'FALLO DE SEGURIDAD: omb no debe pertenecer al grupo sudo.' >&2
+  echo 'SECURITY FAILURE: user omb must never belong to the sudo group.' >&2
   exit 1
 fi
 for f in /etc/subuid /etc/subgid; do
-  grep -q '^omb:' "$f" || { echo "Falta rango subuid/subgid para omb en $f" >&2; exit 1; }
+  grep -q '^omb:' "$f" || { echo "Missing subuid/subgid range for omb in $f" >&2; exit 1; }
 done
 
 install -d -m 0700 -o omb -g omb "$DATA_MOUNT/openmausbot" "$DATA_MOUNT/openmausbot/.openmausbot"
@@ -174,9 +178,9 @@ U=(runuser -u omb -- env -C /home/omb HOME=/home/omb "XDG_RUNTIME_DIR=/run/user/
 "${U[@]}" podman info --format '{{.Host.Security.Rootless}}' | grep -Fxq true
 
 podman_ver=$(podman version --format '{{.Client.Version}}' 2>/dev/null || podman --version | awk '{print $NF}')
-dpkg --compare-versions "$podman_ver" ge 4.9 || { echo "Se requiere Podman >= 4.9 (actual: $podman_ver)." >&2; exit 1; }
+dpkg --compare-versions "$podman_ver" ge 4.9 || { echo "Podman >= 4.9 is required (found: $podman_ver)." >&2; exit 1; }
 
-# 4. Cliente podman-remote fijado por SHA-256 para escritorios Local VM.
+# 4. SHA-256 verified podman-remote static client for Local VM desktops.
 CLIENT_BIN="$DATA_MOUNT/bin/podman-remote"
 if [[ ! -x $CLIENT_BIN ]]; then
   tmp_tgz=$(mktemp)
@@ -188,7 +192,7 @@ if [[ ! -x $CLIENT_BIN ]]; then
   rm -f "$tmp_tgz"
 fi
 
-# 5. Selección de imagen oficial OpenMausBot fijada por digest (@sha256:...).
+# 5. Official OpenMausBot image selection pinned by immutable digest (@sha256:...).
 ENV_PIN_FILE="$DATA_MOUNT/.env"
 SERVER_ENV_FILE="$DATA_MOUNT/server.env"
 UNIT_DIR="/home/omb/.config/containers/systemd"
@@ -215,14 +219,14 @@ fi
 "${U[@]}" podman pull -q "$IMAGE_REF" >/dev/null
 if [[ $IMAGE_REF != *@sha256:* ]]; then
   digest=$("${U[@]}" podman image inspect -f '{{range .RepoDigests}}{{println .}}{{end}}' "$IMAGE_REF" | grep -E "^${OMB_IMAGE_REPO}@sha256:[0-9a-f]{64}$" | head -n 1 || true)
-  [[ -n $digest ]] || { echo "No se pudo fijar el digest de $IMAGE_REF" >&2; exit 1; }
+  [[ -n $digest ]] || { echo "Failed to resolve immutable digest for $IMAGE_REF" >&2; exit 1; }
   IMAGE_REF=$digest
 fi
 
 RUN_UID=$("${U[@]}" podman run --rm --network none --entrypoint id "$IMAGE_REF" -u)
 RUN_GID=$("${U[@]}" podman run --rm --network none --entrypoint id "$IMAGE_REF" -g)
 
-# 6. Configuración inicial (solo si no existe, preservando preferencias del usuario).
+# 6. Initial config.json (only created if absent, preserving existing user preferences).
 CFG_JSON="$DATA_MOUNT/openmausbot/.openmausbot/config.json"
 if [[ ! -f $CFG_JSON ]]; then
   python3 - "$CFG_JSON" "$DESKTOP_MAX_INSTANCES" "$DESKTOP_MEMORY_GB" "$DESKTOP_CPUS" "$DESKTOP_IDLE_TIMEOUT_MIN" "$OMB_OFF_THE_GRID" <<'PY'
@@ -321,22 +325,22 @@ QUADLET_BIN=""
 for cand in /usr/libexec/podman/quadlet /usr/lib/podman/quadlet; do
   if [[ -x $cand ]]; then QUADLET_BIN=$cand; break; fi
 done
-[[ -n $QUADLET_BIN ]] || { echo 'Falta binario quadlet de Podman.' >&2; exit 1; }
+[[ -n $QUADLET_BIN ]] || { echo 'Missing Podman quadlet binary.' >&2; exit 1; }
 dry=$("${U[@]}" env QUADLET_UNIT_DIRS="$UNIT_DIR" "$QUADLET_BIN" -dryrun -user 2>&1 || true)
-[[ $dry == *"---openmausbot.service---"* ]] || { echo "Quadlet inválido: $dry" >&2; exit 1; }
+[[ $dry == *"---openmausbot.service---"* ]] || { echo "Invalid Quadlet unit: $dry" >&2; exit 1; }
 
 "${U[@]}" systemctl --user daemon-reload
-# Las unidades generadas por Podman Quadlet ya quedan habilitadas por el generador en
-# default.target.wants; llamar a `systemctl enable` fallaría como "transient or generated".
+# Podman Quadlet units are automatically wired into default.target.wants by the
+# generator; calling `systemctl enable` fails with "transient or generated".
 "${U[@]}" systemctl --user restart openmausbot.service
 
 for _ in $(seq 1 48); do
   if curl -fsS --max-time 3 http://127.0.0.1:8799/api/health | grep -q openmausbot; then
-    echo "OpenMausBot operativo en el invitado ($IMAGE_REF)."
+    echo "OpenMausBot running inside guest ($IMAGE_REF)."
     exit 0
   fi
   sleep 5
 done
 
-echo 'OpenMausBot no respondió a /api/health en 240s. Revisa journalctl --user -u openmausbot.' >&2
+echo 'OpenMausBot did not respond on /api/health within 240s. Check journalctl --user -u openmausbot.' >&2
 exit 1

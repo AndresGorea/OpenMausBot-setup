@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Renderizador seguro de plantillas y cloud-init para Maus Home Server."""
+"""Safe template, Caddyfile, and cloud-init renderer for Maus Home Server."""
 
 from __future__ import annotations
 
@@ -12,29 +12,29 @@ PLACEHOLDER_RE = re.compile(r"\{\{([A-Z0-9_]+)\}\}")
 
 
 def render_template(template_text: str, values: dict[str, str]) -> str:
-    """Reemplaza marcadores ``{{CLAVE}}`` validando cobertura completa.
+    """Replace ``{{KEY}}`` placeholders while enforcing complete variable coverage.
 
     Args:
-        template_text: Contenido bruto de la plantilla.
-        values: Diccionario de sustituciones ``CLAVE -> valor``.
+        template_text: Raw template content.
+        values: Substitution mapping ``KEY -> value``.
 
     Returns:
-        Texto renderizado sin marcadores pendientes.
+        Rendered text with no unresolved placeholders.
 
     Raises:
-        KeyError: Si falta alguna clave referenciada en la plantilla.
-        ValueError: Si tras el reemplazo quedara algún marcador sin resolver.
+        KeyError: If any key referenced in the template is missing from ``values``.
+        ValueError: If any placeholder remains unresolved after substitution.
     """
     def repl(match: re.Match[str]) -> str:
         key = match.group(1)
         if key not in values:
-            raise KeyError(f"Falta variable de plantilla: {key}")
+            raise KeyError(f"Missing template variable: {key}")
         return values[key]
 
     rendered = PLACEHOLDER_RE.sub(repl, template_text)
     leftover = PLACEHOLDER_RE.findall(rendered)
     if leftover:
-        raise ValueError(f"Placeholders sin resolver: {leftover}")
+        raise ValueError(f"Unresolved placeholders: {leftover}")
     return rendered
 
 
@@ -45,25 +45,25 @@ def build_caddyfile(
     access_mode: str,
     tailscale_fqdn: str,
 ) -> str:
-    """Genera el ``Caddyfile`` del invitado para túnel SSH o Tailscale Serve.
+    """Generate the guest ``Caddyfile`` for SSH tunnel or Tailscale Serve access.
 
-    En modo ``tailscale`` se usa el bloque de sitio ``:8080`` combinado con
-    ``bind 127.0.0.1`` en lugar de ``http://127.0.0.1:8080`` para que Caddy
-    acepte la cabecera ``Host`` enviada por Tailscale Serve y la valide contra
-    ``@allowed_host host <tailscale_fqdn>``, devolviendo ``421`` al resto.
+    In ``tailscale`` mode, the site block uses ``:8080`` combined with
+    ``bind 127.0.0.1`` instead of ``http://127.0.0.1:8080`` so Caddy accepts the
+    ``Host`` header forwarded by Tailscale Serve and validates it against
+    ``@allowed_host host <tailscale_fqdn>``, returning ``421`` otherwise.
 
     Args:
-        template_path: Ruta a ``templates/Caddyfile.tmpl``.
-        client_https_port: Puerto HTTPS interno en loopback dentro de la VM.
-        enable_webhooks: Habilita o bloquea con ``404`` la ruta ``/hooks/*``.
-        access_mode: ``"ssh"`` o ``"tailscale"``.
-        tailscale_fqdn: Nombre MagicDNS completo si ``access_mode == "tailscale"``.
+        template_path: Path to ``templates/Caddyfile.tmpl``.
+        client_https_port: Internal loopback HTTPS port inside the VM.
+        enable_webhooks: Whether to proxy ``/hooks/*`` or respond with ``404``.
+        access_mode: ``"ssh"`` or ``"tailscale"``.
+        tailscale_fqdn: Full MagicDNS hostname when ``access_mode == "tailscale"``.
 
     Returns:
-        Contenido completo del ``Caddyfile`` listo para ``caddy validate``.
+        Complete ``Caddyfile`` content ready for ``caddy validate``.
 
     Raises:
-        ValueError: Si ``access_mode == "tailscale"`` y falta ``tailscale_fqdn``.
+        ValueError: If ``access_mode == "tailscale"`` and ``tailscale_fqdn`` is empty.
     """
     if enable_webhooks:
         webhook_directive = "        reverse_proxy 127.0.0.1:8800"
@@ -73,9 +73,9 @@ def build_caddyfile(
     tailscale_block = ""
     if access_mode == "tailscale":
         if not tailscale_fqdn:
-            raise ValueError("TAILSCALE_FQDN requerido para modo tailscale")
+            raise ValueError("TAILSCALE_FQDN is required when access_mode=tailscale")
         tailscale_block = f"""
-# Listener loopback exclusivo para Tailscale Serve (exige Host exacto y emparejamiento).
+# Loopback-only listener for Tailscale Serve (enforces exact Host and pairing).
 :8080 {{
     bind 127.0.0.1
     @allowed_host host {tailscale_fqdn}
@@ -120,18 +120,18 @@ def build_cloud_init(
     vm_mac: str,
     instance_id: str,
 ) -> None:
-    """Genera los artefactos NoCloud de ``cloud-init`` en un directorio temporal.
+    """Generate NoCloud ``cloud-init`` artifacts in a target directory.
 
-    Incluye ``network-config`` v2 explícito emparejando la MAC fija de VirtIO
-    con IPv4 por DHCP y desactivando IPv6/RA para asegurar determinismo en UEFI.
+    Writes an explicit v2 ``network-config`` matching the fixed VirtIO MAC address
+    with DHCPv4 enabled and IPv6/RA disabled for deterministic UEFI boot.
 
     Args:
-        out_dir: Directorio destino donde escribir ``user-data``, ``meta-data``
-            y ``network-config``.
-        hostname: Nombre corto de la VM invitada.
-        ssh_pub_key: Clave pública SSH Ed25519 para ``mausadmin``.
-        vm_mac: Dirección MAC de la interfaz VirtIO primaria.
-        instance_id: Identificador único de instancia para ``cloud-init``.
+        out_dir: Destination directory for ``user-data``, ``meta-data``,
+            and ``network-config``.
+        hostname: Short hostname for the guest VM.
+        ssh_pub_key: Ed25519 SSH public key authorized for ``mausadmin``.
+        vm_mac: Primary VirtIO NIC MAC address.
+        instance_id: Unique instance identifier for ``cloud-init``.
     """
     out_dir.mkdir(parents=True, exist_ok=True)
     user_data = {
@@ -180,8 +180,8 @@ def build_cloud_init(
 
 
 def main() -> int:
-    """Punto de entrada CLI para renderizado de plantillas, Caddyfile y cloud-init."""
-    parser = argparse.ArgumentParser(description="Renderizador Maus Home Server")
+    """CLI entry point for rendering templates, Caddyfile, and cloud-init files."""
+    parser = argparse.ArgumentParser(description="Maus Home Server template renderer")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     st = sub.add_parser("template")
@@ -209,7 +209,7 @@ def main() -> int:
         values: dict[str, str] = {}
         for item in args.var:
             if "=" not in item:
-                raise ValueError(f"--var inválido: {item}")
+                raise ValueError(f"Invalid --var argument: {item}")
             k, v = item.split("=", 1)
             values[k] = v
         rendered = render_template(pathlib.Path(args.template).read_text(encoding="utf-8"), values)
