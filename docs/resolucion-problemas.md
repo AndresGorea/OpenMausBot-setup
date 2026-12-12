@@ -25,6 +25,11 @@ mausctl diag-export /tmp/maus-diag.tar.gz
 | Error de certificado en navegador por túnel SSH | CA pública de Caddy no importada o regenerada | Exporta `maus-ca.crt` con `mausctl cert-export`, verifica huella SHA-256 en consola e impórtala |
 | Tabla `inet maus_guard` desapareció tras recarga externa | Otro servicio ejecutó `nft flush ruleset` | `maus-guard-watchdog.timer` la restaura automáticamente (o detén/suspende VM). Ejecuta `sudo systemctl restart maus-vm.service` |
 | Fallo en actualización semanal (`in-progress`) | Corte eléctrico o fallo durante actualización | Consulta `mausctl update logs` y ejecuta `mausctl update rollback` |
+| `mausctl pair` muestra `Reach ✗ ... doesn't reach this server` | Comportamiento normal: la VM está aislada del tailnet y LAN por `inet maus_guard` | Verifica que el acceso está activo en el anfitrión (`mausctl tailscale status` o `connect.sh`) y abre el enlace desde tu otro equipo |
+| `tailscale apply` dice `Certificados HTTPS deshabilitados en esta tailnet` | Falta habilitar MagicDNS o HTTPS Certificates en Tailscale | Activa ambos en `https://login.tailscale.com/admin/dns` y repite `mausctl tailscale apply` |
+| `systemctl reload caddy` falla con `connection refused` en `:2019` | `Caddyfile` desactiva `admin off` por seguridad | Valida con `sudo caddy validate --config /etc/caddy/Caddyfile` y usa `sudo systemctl restart caddy` |
+| `mausctl doctor` muestra `[FAIL]` de VM/firewall sin pedir contraseña | Caché de `sudo` caducada en ejecución sin TTY | Valida `sudo -v` y vuelve a ejecutar `mausctl doctor` en sesión interactiva |
+| Reinstalación con `--keep-data` sin clave LUKS de `data.qcow2` previo | Se borró `system.qcow2` (`/etc/maus-keys/data.key`) en perfil `standard` sin respaldo de clave | Restaura el respaldo de `/etc/maus-keys/data.key` o usa `./uninstall.sh --purge-data` si el disco estaba vacío y luego reinstala |
 
 ## 3. Consola serie de diagnóstico
 

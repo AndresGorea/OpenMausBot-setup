@@ -1,45 +1,72 @@
-# Pruebas automatizadas y plan de validación en servidor real
+# Pruebas automatizadas y validación en servidor real
 
-## Matriz de pruebas del repositorio
+## 1. Cómo ejecutar las pruebas
+
+```bash
+# Suite completa (estáticas, unitarias, E2E simuladas y KVM real si /dev/kvm está disponible)
+bash tests/run_all.sh
+
+# Solo pruebas Python (sin KVM)
+python3 -m unittest discover -s tests -v
+
+# Compilación sintáctica de módulos y pruebas Python
+python3 -m py_compile scripts/lib/*.py scripts/release-select.py tests/*.py
+
+# Auditoría estática de secretos/PII y enlaces Markdown
+python3 tests/test_static_security.py
+
+# Prueba real de arranque UEFI, cloud-init y persistencia/bloqueo de data.qcow2 en KVM/QEMU
+bash tests/test_kvm_boot.sh
+```
+
+---
+
+## 2. Matriz de pruebas disponibles
 
 | Suite | Qué verifica | Entorno requerido |
 |---|---|---|
-| `tests/test_static_security.py` | `bash -n`, `xmllint`, `nft -c -f` en `userns`, validación de unidades systemd, plantillas cloud-init y escáner de secretos/PII/binarios | Estándar (sin privilegios ni KVM) |
-| `tests/test_release.py` | Selección de releases estables, espera de 48h, fast-track, exclusión prerelease/draft, sin downgrade | Python 3 |
-| `tests/test_state_manifest.py` | Máquina de estados persistente atómica, fases de reanudación y manifiesto | Python 3 |
-| `tests/test_render_config.py` | Validación estricta de `maus-homeserver.conf`, renderizado `nft`, `network.xml`, `Caddyfile` (`ssh` y `tailscale`) y `cloud-init` | Python 3 / Bash |
-| `tests/test_installer_e2e.py` | `install.sh --check/--plan/--apply`, colisiones, bloqueo de concurrencia, reanudación tras interrupción, preservación de `data.qcow2`, `uninstall.sh --plan/--keep-data/--purge-data/--remove-packages` y reinstalación sobre mocks aislados | Bash + Python 3 (en `/tmp`) |
-| `tests/test_updater_backup.py` | Escenarios de actualización (escritorio activo, falta espacio, digest inválido, cambio a `root` rechazado, fallo de salud + rollback de imagen/env/datos) y ciclo Restic cifrado simulado | Bash + Python 3 |
+| `tests/test_static_security.py` | `bash -n`, `shellcheck` (si está instalado), `xmllint`, `nft -c -f` en `userns`, unidades systemd, ejemplo de config, enlaces Markdown relativos válidos y escáner anti-PII/secretos/binarios | Estándar (sin privilegios ni KVM) |
+| `tests/test_release.py` | Selección de releases estables, espera de 48h, `fast-track`, exclusión prerelease/draft, sin downgrade | Python 3 |
+| `tests/test_state_manifest.py` | Máquina de estados persistente atómica (`state.json`), fases de reanudación y `manifest.json` | Python 3 |
+| `tests/test_render_config.py` | Validación estricta de `maus-homeserver.conf`, sincronización plantilla↔config por defecto (`nft`, XML, timer), `Caddyfile` (`ssh` y `tailscale`) y `cloud-init` | Python 3 / Bash |
+| `tests/test_installer_e2e.py` | `install.sh --check/--plan/--apply`, colisiones, bloqueo `flock`, reanudación tras interrupción, preservación de `data.qcow2`, `uninstall.sh --plan/--keep-data/--purge-data/--remove-packages` y reinstalación | Bash + Python 3 (en `/tmp`) |
+| `tests/test_updater_backup.py` | Escenarios de actualización (escritorio activo, falta espacio, digest inválido, cambio a `root` rechazado, fallo de salud + rollback) y ciclo Restic cifrado simulado | Bash + Python 3 |
 | `tests/test_kvm_boot.sh` | **Prueba real en KVM**: reproduce fallo SeaBIOS `-vga none`, valida arranque UEFI (OVMF) + Q35 + consola serie + `cloud-init` + SSH + detección de `virtio-MAUS_DATA` + persistencia tras sustituir `system.qcow2` + bloqueo fail-closed al retirar `data.qcow2` | `/dev/kvm` + QEMU + OVMF |
 
-## Resultados obtenidos en entorno de desarrollo
+---
 
-Ejecutado mediante `bash tests/run_all.sh` sobre kernel Linux x86_64 con `/dev/kvm`, QEMU, firmware OVMF y `debian-13-genericcloud-amd64.qcow2` (`20261209-2687`):
+## 3. Cómo añadir nuevas pruebas
 
-- **Suite Python (`python3 -m unittest discover -s tests -v`)**: **20 pruebas ejecutadas**, **19 superadas (`ok`)**, **1 omitida (`skipped`)** (`test_shellcheck_if_installed` por no estar instalado `shellcheck` localmente; se ejecuta en GitHub Actions `.github/workflows/ci.yml`).
-  - `tests/test_static_security.py`: sintaxis Bash, `xmllint` XML, `unshare -Urn nft -c -f config/maus-guard.nft`, unidades systemd, ejemplo de configuración y escáner anti-PII/secretos/binarios **superados**.
-  - `tests/test_release.py`, `tests/test_state_manifest.py`, `tests/test_render_config.py`: **superados**.
-  - `tests/test_installer_e2e.py`: `--plan`, `--apply`, idempotencia, reanudación parcial, colisión y reutilización de subred propia, preservación de `data.qcow2`, `--keep-data`, `--purge-data` y `--remove-packages` sobre mocks aislados **superados**.
-  - `tests/test_updater_backup.py`: aplazamiento con escritorios activos, rechazo de imagen con usuario `root`, rollback automático y ciclo de backup/restauración con guardias **superados**.
-- **Prueba real KVM/QEMU (`bash tests/test_kvm_boot.sh`)**: **4/4 comprobaciones superadas**:
-  1. Reproducción del fallo v1 (SeaBIOS + `-vga none` → bucle GRUB sin arrancar kernel).
-  2. Arranque v2 con UEFI (OVMF) + Q35 + `-vga none` + `seed.iso` (`network-config`) + SSH + `cloud-init` + detección de `/dev/disk/by-id/virtio-MAUS_DATA`.
-  3. Sustitución completa de `system.qcow2` preservando intactos los datos escritos en `data.qcow2`.
-  4. Retirada de `data.qcow2` y detección inequívoca de ausencia de `virtio-MAUS_DATA` para bloqueo fail-closed.
+- **Pruebas unitarias o de regresión Python**: añade un archivo `tests/test_<modulo>.py` usando `unittest.TestCase` (se autodescubre por `python3 -m unittest discover -s tests -v`).
+- **Aislamiento sin root**: utiliza `tempfile.TemporaryDirectory()` junto con `MAUS_ROOT_PREFIX` y overrides de entorno (`MAUS_OS_RELEASE_FILE`, `MAUS_PROC_MEMINFO`, `MAUS_DATA_ROOT`, `OMB_RELEASES_URL`) documentados en [docs/configuracion.md](configuracion.md).
+- **Regla anti-PII**: evita cualquier nombre real, IP privada real o dominio tailnet real incluso dentro de los tests (los patrones prohibidos residen únicamente en `tests/test_static_security.py`).
 
-## Validaciones obligatorias en el servidor físico definitivo (Debian 13)
+---
 
-Las siguientes comprobaciones requieren hardware físico real, red `virbr-maus` en vivo, descarga del contenedor OpenMausBot y/o tu cuenta Tailscale; **no se han ejecutado todavía** en tu servidor de producción:
+## 4. Validaciones verificadas (entorno automatizado + servidor físico Debian 13)
 
-1. **Preflight e instalación real**: ejecutar `./install.sh --check`, `./install.sh --plan`, `./install.sh --apply` y confirmar salida limpia sin errores.
-2. **Aislamiento de red real**:
-   - Desde la VM (`mausctl guest`), verificar acceso a Internet (`curl -fsS --max-time 10 https://www.debian.org/`).
-   - Pruebas negativas desde la VM: `curl --connect-timeout 3 http://192.168.247.1:22/` y `curl --connect-timeout 3 http://TU_IP_LAN/` y `curl --connect-timeout 3 http://TU_IP_TAILSCALE/` deben **fallar por timeout/drop** e incrementar los contadores `drop` en `sudo nft list table inet maus_guard`.
-   - Desde otro equipo de la LAN, comprobar que los puertos `8443`, `8799`, `8800`, `18799` no están accesibles.
-3. **OpenMausBot, HTTPS y emparejamiento**:
-   - Verificar `mausctl doctor` todo en `[OK]`.
-   - Exportar CA (`mausctl cert-export maus-ca.crt`), verificar huella SHA-256, abrir túnel `./scripts/connect.sh` (o `https://TU_NODO.ts.net` en modo Tailscale) y confirmar que sin emparejamiento no se accede a chats ni API.
-4. **Escritorio privado y consumo en 8 GiB**:
-   - Crear 1 escritorio (`Per bot`, `2 GiB`, `2 CPU`), probar navegador y `mausctl desktop-tools`, y vigilar consumo en reposo y bajo uso con `mausctl status` y `free -h` en el anfitrión.
-5. **Reinicio, watchdog y backup/restauración reales**:
-   - Probar `mausctl backup`, verificar snapshot (`mausctl backup --list`), probar restauración en entorno de prueba y comprobar recuperación tras reinicio ordenado del servidor (`sudo systemctl status maus-vm.service`).
+### 4.1 Suite automatizada + KVM real
+- **`python3 -m unittest discover -s tests -v`**: `22` pruebas ejecutadas (`21` superadas, `1` omitida en entornos sin `shellcheck` local; `shellcheck` se ejecuta obligatorio en `.github/workflows/ci.yml`).
+- **`bash tests/test_kvm_boot.sh`**: **4/4** comprobaciones KVM/UEFI superadas con `debian-13-genericcloud-amd64-20261209-2687.qcow2`.
+- **GitHub Actions (`.github/workflows/ci.yml`)**: `bash -n`, `shellcheck -x -S warning`, `xmllint`, `sudo nft -c -f`, `py_compile`, suite Python y empaquetado `.zip` reproducible superados.
+
+### 4.2 Validaciones verificadas en servidor físico real Debian 13 (`8 GiB` RAM)
+- Instalación completa idempotente mediante `./install.sh --apply --access tailscale --tailscale-fqdn <nodo>.ts.net` (descarga SHA-512 verificada, arranque UEFI/OVMF, `cloud-init`, LUKS2 en `data.qcow2`, swap cifrada, Podman 5.4.2 rootless, `podman-remote` 5.8.3 SHA-256, `ghcr.io/milind-soni/openmausbot@sha256:524ea3...`).
+- **Consumo medido en reposo**:
+  - Anfitrión (`7,5 GiB` físicos): `2,6 GiB` disponibles (`MemAvailable`) con la VM en ejecución.
+  - Invitado (`3,3 GiB` asignados): `673 MiB` RAM usados totales (`2,7 GiB` disponibles), `system.qcow2` `5,7 GiB / 30 GiB` (21 %), `data.qcow2` `56 MiB / 49 GiB` (1 %).
+- **`mausctl doctor`**: `0` problema(s) crítico(s).
+- **Tailscale Serve + Caddy `:8080`**: `curl https://<nodo>.ts.net/api/health` → `HTTP/2 200` (`{"app":"openmausbot"}`) + acceso desde interfaz web con `mausctl pair`.
+- **Respaldo Restic pull-only (`mausctl backup`)**: completado y verificado (`snapshot` cifrado creado + retención + `check --read-data-subset=5%`).
+
+---
+
+## 5. Validaciones pendientes en servidor físico definitivo
+
+Las siguientes pruebas ya están implementadas y validadas en mocks/E2E, pero **siguen pendientes de comprobación directa en el servidor físico**:
+
+1. **Pruebas negativas de red en vivo (`inet maus_guard`)**: desde `mausctl guest`, confirmar timeout/drop y aumento de contadores en `sudo nft list table inet maus_guard` al intentar acceder al gateway (`192.168.247.1:22`), IP LAN del anfitrión e IP Tailscale del anfitrión; y desde la LAN verificar que ningún puerto web (`8443`, `8799`, `8800`, `18799`) responde.
+2. **Escritorio privado y consumo bajo carga en 8 GiB**: lanzar 1 escritorio `trycua/xfce-cua` (`2 GiB` / `2 CPU`), probar navegador integrado + `mausctl desktop-tools`, y registrar consumo de RAM/swap en el anfitrión.
+3. **Acceso por túnel SSH desde cliente externo (`./scripts/connect.sh` + `mausctl cert-export`)** en modo `ACCESS_MODE=ssh`.
+4. **Restauración real (`mausctl restore`)** y ciclo real de actualización semanal frente a nueva release en GHCR (`mausctl update now`).
+5. **Reinicio físico completo con perfil `strict`** verificando `mausctl unlock` interactivo.

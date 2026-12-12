@@ -19,7 +19,7 @@ chmod 700 .
 
 ### Fases internas y reanudación
 
-El instalador registra su progreso atómicamente en `/var/lib/maus-homeserver/state.json` y el inventario de recursos creados en `/etc/maus-homeserver/manifest.json`:
+El instalador registra su progreso atómicamente en `/var/lib/maus-homeserver/state.json` y el inventario de recursos creados en `/etc/maus-homeserver/manifest.json`. Todos los parámetros y variables configurables están documentados en [docs/configuracion.md](configuracion.md):
 
 1. `preflight`: valida sistema, KVM, RAM, disco, rutas y ausencia de colisiones ajenas.
 2. `packages`: registra qué dependencias ya existían y cuáles instala este proyecto.

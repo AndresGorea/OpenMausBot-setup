@@ -1,6 +1,6 @@
 # Administración diaria (`mausctl`)
 
-Una vez instalado, `/usr/local/bin/mausctl` concentra todas las operaciones habituales sin necesidad de recordar comandos internos de `virsh`, `nft`, `podman` o `systemd`:
+Una vez instalado, `/usr/local/bin/mausctl` concentra todas las operaciones habituales sin necesidad de recordar comandos internos de `virsh`, `nft`, `podman` o `systemd` (consulta también las unidades `systemd`, puertos y rutas completas en [docs/configuracion.md](configuracion.md)):
 
 ```bash
 mausctl status                 # Resumen de anfitrión, VM, firewall, contenedores, RAM y cert

@@ -75,3 +75,18 @@ Este documento mantiene el registro vivo de hitos, cambios, pruebas, decisiones 
   - `./scripts/package-release.sh v2.0.0`: paquete ZIP limpio generado desde `git archive HEAD` con `.sha256` verificable.
 - **Pendiente exclusivo del servidor físico definitivo**:
   - Despliegue en Debian 13 real con red NAT `virbr-maus`, descarga de `ghcr.io/milind-soni/openmausbot`, `caddy` y `restic` reales, prueba negativa LAN/Tailscale real y medición real de RAM en el equipo de 8 GiB.
+
+---
+
+## Hito 8: Validación y estabilización en servidor físico Debian 13 + Tailscale (Completado)
+
+- **Objetivo**: Desplegar sobre servidor físico Debian 13 de 8 GiB, resolver fallos reales de despliegue/permisos/Caddy/Quadlet/backup y validar acceso web HTTPS por Tailscale Serve + respaldo cifrado Restic.
+- **Cambios realizados**: Correcciones reales en `install.sh`, `scripts/lib/state.py`, `scripts/lib/common.sh`, `scripts/preflight.sh`, `scripts/guest-bootstrap.sh`, `scripts/lib/render.py`, `scripts/backup.sh` y todos los callers de `runuser -u omb` (`b2c0275`, `dc6f71f`, `0feb933`, `a2afa0c`, `fb0a818`, `a1fa1be`, `cec6273`).
+- **Resultados**: `mausctl doctor` con `0` problemas críticos, `/api/health` respondiendo `HTTP/2 200` por Tailscale HTTPS (`{"app":"openmausbot"}`), `mausctl pair` operativo desde navegador externo y snapshot Restic cifrado creado y verificado.
+
+---
+
+## Hito 9: Consolidación final, arquitectura, backlog/roadmap y estandarización (Completado)
+
+- **Objetivo**: Realizar auditoría de código muerto, reforzar docstrings/tests, redactar `ARCHITECTURE.md` con 7 diagramas Mermaid, `docs/adr/`, `docs/configuracion.md`, `BACKLOG.md`, `ROADMAP.md`, `CONTRIBUTING.md`, plantillas GitHub, `.editorconfig` y ampliar CI.
+- **Estado**: En cierre y validación final mediante `bash tests/run_all.sh` y GitHub Actions CI.
