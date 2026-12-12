@@ -325,7 +325,7 @@ dry=$("${U[@]}" env QUADLET_UNIT_DIRS="$UNIT_DIR" "$QUADLET_BIN" -dryrun -user 2
 [[ $dry == *"---openmausbot.service---"* ]] || { echo "Quadlet inválido: $dry" >&2; exit 1; }
 
 "${U[@]}" systemctl --user daemon-reload
-"${U[@]}" systemctl --user enable --now openmausbot.service
+"${U[@]}" systemctl --user restart openmausbot.service
 
 for _ in $(seq 1 48); do
   if curl -fsS --max-time 3 http://127.0.0.1:8799/api/health | grep -q openmausbot; then
