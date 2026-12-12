@@ -43,4 +43,6 @@ flowchart LR
 
 ## Diferencia entre repositorio e infraestructura instalada
 
-El checkout Git es solo la fuente de instalación y actualización del propio instalador. Al ejecutar `./install.sh --apply`, todos los scripts, plantillas, unidades systemd y configuraciones se instalan en rutas FHS del sistema (`/usr/local/libexec/maus-homeserver`, `/etc/maus-homeserver`, `/usr/local/bin/mausctl`). El sistema instalado sigue arrancando, actualizándose y haciendo backups aunque se mueva o borre el checkout Git.
+## Referencia técnica ampliada
+
+Para consultar los 7 diagramas Mermaid completos (componentes, máquina de estados, secuencia HTTPS/backup, flujo de datos, despliegue físico y modelo de persistencia), contratos CLI/HTTP y dependencias fijadas, revisa [ARCHITECTURE.md](../ARCHITECTURE.md) y los [Registros de Decisiones de Arquitectura (ADR)](adr/README.md).
