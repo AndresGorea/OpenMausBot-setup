@@ -9,6 +9,7 @@ source "$LIB_COMMON_DIR/lib/config.sh"
 
 maus_init_config "${MAUS_CONFIG_OVERRIDE:-}"
 
+# shellcheck disable=SC2034
 SSH=(
   ssh
   -i "$MAUS_SSH_KEY"
@@ -19,4 +20,5 @@ SSH=(
   -o ServerAliveInterval=15
   -o ServerAliveCountMax=3
 )
+# shellcheck disable=SC2034
 GUEST="mausadmin@${VM_IP}"

@@ -29,7 +29,7 @@ runuser -u omb -- env HOME=/home/omb XDG_RUNTIME_DIR="/run/user/$uid" DBUS_SESSI
   systemctl --user restart openmausbot.service
 systemctl restart caddy
 
-for i in $(seq 1 30); do
+for _ in $(seq 1 30); do
   if curl -fsS --max-time 3 http://127.0.0.1:8799/api/health | grep -q openmausbot; then
     echo "Almacenamiento descifrado y OpenMausBot operativo."
     exit 0

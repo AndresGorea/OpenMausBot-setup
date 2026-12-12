@@ -25,7 +25,7 @@ systemctl enable caddy
 systemctl restart caddy
 
 CA=/var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt
-for i in $(seq 1 20); do
+for _ in $(seq 1 20); do
   [[ -s $CA ]] && break
   sleep 1
 done

@@ -166,7 +166,7 @@ loginctl enable-linger omb
 uid=$(id -u omb)
 systemctl start "user@$uid.service"
 
-U=(runuser -u omb -- env HOME=/home/omb XDG_RUNTIME_DIR=/run/user/$uid DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus)
+U=(runuser -u omb -- env HOME=/home/omb "XDG_RUNTIME_DIR=/run/user/$uid" "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus")
 "${U[@]}" systemctl --user enable --now podman.socket
 "${U[@]}" podman info --format '{{.Host.Security.Rootless}}' | grep -Fxq true
 
@@ -325,7 +325,7 @@ dry=$("${U[@]}" env QUADLET_UNIT_DIRS="$UNIT_DIR" "$QUADLET_BIN" -dryrun -user 2
 "${U[@]}" systemctl --user daemon-reload
 "${U[@]}" systemctl --user enable --now openmausbot.service
 
-for i in $(seq 1 48); do
+for _ in $(seq 1 48); do
   if curl -fsS --max-time 3 http://127.0.0.1:8799/api/health | grep -q openmausbot; then
     echo "OpenMausBot operativo en el invitado ($IMAGE_REF)."
     exit 0
