@@ -123,7 +123,11 @@ if [[ $BACKUP_CONSISTENCY == quiesce ]]; then
 fi
 
 maus_info "Transmitiendo datos cifrados por SSH hacia Restic..."
-"${SSH[@]}" "$GUEST" "sudo tar -cf - -C /var/lib/maus-data ${EXCLUDES[*]} openmausbot" \
+EXCLUDE_ARGS=""
+for ex in "${EXCLUDES[@]}"; do
+  EXCLUDE_ARGS+=" '${ex//\'/\'\\\'\'}'"
+done
+"${SSH[@]}" "$GUEST" "sudo tar -cf - -C /var/lib/maus-data${EXCLUDE_ARGS} openmausbot" \
   | run_restic backup --stdin --stdin-filename openmausbot-data.tar --tag maus-homeserver
 
 cleanup_quiesce
