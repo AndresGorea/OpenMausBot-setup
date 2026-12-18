@@ -30,6 +30,7 @@ mausctl diag-export /tmp/maus-diag.tar.gz
 | `systemctl reload caddy` falla con `connection refused` en `:2019` | `Caddyfile` desactiva `admin off` por seguridad | Valida con `sudo caddy validate --config /etc/caddy/Caddyfile` y usa `sudo systemctl restart caddy` |
 | `mausctl doctor` muestra `[FAIL]` de VM/firewall sin pedir contraseña | Caché de `sudo` caducada en ejecución sin TTY | Valida `sudo -v` y vuelve a ejecutar `mausctl doctor` en sesión interactiva |
 | Reinstalación con `--keep-data` sin clave LUKS de `data.qcow2` previo | Se borró `system.qcow2` (`/etc/maus-keys/data.key`) en perfil `standard` sin respaldo de clave | Restaura el respaldo de `/etc/maus-keys/data.key` o usa `./uninstall.sh --purge-data` si el disco estaba vacío y luego reinstala |
+| Tras reiniciar el anfitrión, `/` del invitado queda en solo lectura, `data.qcow2` no se monta y `maus-tunnel.service` queda en `failed` | Faltaba el paquete `systemd-cryptsetup` en el invitado Debian 13 (separado de `systemd`), por lo que `/etc/crypttab` se ignoraba y expiraba; `maus-tunnel.service` agotaba `StartLimitBurst` antes de que arrancara SSH en la VM | Instala `systemd-cryptsetup` en el invitado (`sudo mount -o remount,rw / && sudo apt-get install -y systemd-cryptsetup`), actualiza `maus-tunnel.service` (`StartLimitIntervalSec=0`, `Restart=always`) y reinicia |
 
 ## 3. Consola serie de diagnóstico
 

@@ -2,13 +2,13 @@
 Description=Maus Home Server loopback SSH tunnel for Tailscale Serve
 After=network-online.target maus-vm.service
 Requires=maus-vm.service
-StartLimitIntervalSec=120
-StartLimitBurst=5
+# Allow indefinite retries so host boot never gives up before the guest VM finishes starting SSH.
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
 ExecStart=/usr/local/libexec/maus-homeserver/tunnel-loopback.sh
-Restart=on-failure
+Restart=always
 RestartSec=5
 KillMode=process
 

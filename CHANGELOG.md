@@ -4,6 +4,9 @@ All notable changes to this project are documented in this file, following [Keep
 
 ## [Unreleased]
 
+### Fixed
+- **Clean reboot auto-start (Debian 13 guest & host tunnel)**: added `systemd-cryptsetup` explicitly to `scripts/guest-bootstrap.sh` (Debian 13 split `systemd-cryptsetup-generator` out of `systemd`, so `--no-install-recommends` previously omitted it and caused `/etc/crypttab` mounts to time out on reboot) and updated `config/maus-tunnel.service` (`StartLimitIntervalSec=0`, `Restart=always`) so the Tailscale loopback tunnel keeps retrying until VM SSH is ready instead of entering `failed` state after host boot.
+
 ## [2.0.1] - 2026-12-12
 
 ### Changed

@@ -50,9 +50,11 @@ fi
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
+# Debian 13 split systemd-cryptsetup-generator out of systemd into systemd-cryptsetup;
+# with --no-install-recommends it must be listed explicitly or /etc/crypttab is ignored on boot.
 apt-get install -y --no-install-recommends \
   podman uidmap slirp4netns passt fuse-overlayfs dbus-user-session libpam-systemd \
-  cryptsetup curl ca-certificates python3 jq sqlite3 qemu-guest-agent \
+  cryptsetup systemd-cryptsetup curl ca-certificates python3 jq sqlite3 qemu-guest-agent \
   caddy unattended-upgrades openssl tar gzip
 
 # 1. Ephemeral encrypted swap (random key per boot).

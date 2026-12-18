@@ -153,6 +153,13 @@ class RenderAndConfigTests(unittest.TestCase):
                     f"{tmpl_rel} and {ref_rel} differ",
                 )
 
+    def test_reboot_autostart_invariants(self):
+        bootstrap = (ROOT / "scripts/guest-bootstrap.sh").read_text(encoding="utf-8")
+        self.assertIn("systemd-cryptsetup", bootstrap)
+        tunnel_unit = (ROOT / "config/maus-tunnel.service").read_text(encoding="utf-8")
+        self.assertIn("StartLimitIntervalSec=0", tunnel_unit)
+        self.assertIn("Restart=always", tunnel_unit)
+
 
 if __name__ == "__main__":
     unittest.main()
